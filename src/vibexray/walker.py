@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -58,7 +60,7 @@ TEXT_SUFFIXES = {
     ".rules",
 }
 # Files with no useful suffix that still carry risk signals.
-TEXT_NAMES = {".gitignore", "Dockerfile", "vercel.json", "netlify.toml"}
+TEXT_NAMES = {".gitignore", "Dockerfile", "vercel.json", "netlify.toml", "requirements.txt"}
 SKIP_FILES = {
     "package-lock.json",
     "pnpm-lock.yaml",
@@ -71,7 +73,7 @@ SKIP_FILES = {
 }
 MAX_BYTES = 400_000
 # A project-scope install of this skill carries a copy of vibexray. It is not the PM's code.
-SELF_DIRS = (".claude/skills/vibexray/", ".agents/skills/vibexray/")
+SELF_DIRS = {".claude/skills/vibexray", ".agents/skills/vibexray"}
 
 
 def split_lines(text: str) -> list[str]:
@@ -109,33 +111,78 @@ def _is_text_candidate(path: Path) -> bool:
     return path.suffix.lower() in TEXT_SUFFIXES
 
 
-def collect_files(root: Path) -> list[SourceFile]:
+def collect_files(
+    root: Path,
+    *,
+    exclude: Path | None = None,
+    skipped: dict[str, int] | None = None,
+) -> list[SourceFile]:
+    """Read candidate files and optionally count the entries skipped for each reason.
+
+    A pruned directory counts once. Its contents are never visited or counted.
+    The exclusion applies only to a directory below the scan root.
+    """
+    root = root.absolute()
+    exclude = exclude.absolute() if exclude is not None else None
     files: list[SourceFile] = []
-    for path in sorted(root.rglob("*")):
-        rel = path.relative_to(root)
-        if any(part in SKIP_DIRS for part in rel.parts[:-1]):
-            continue
-        if rel.as_posix().startswith(SELF_DIRS):
-            continue
-        if not path.is_file() or not _is_text_candidate(path):
-            continue
-        try:
-            if path.stat().st_size > MAX_BYTES:
+
+    def count(reason: str) -> None:
+        if skipped is not None:
+            skipped[reason] = skipped.get(reason, 0) + 1
+
+    def walk_error(_: OSError) -> None:
+        count("unreadable_directories")
+
+    if root.is_symlink():
+        count("symlinks")
+        return files
+    for current, dirs, names in os.walk(root, onerror=walk_error, followlinks=False):
+        parent = Path(current)
+        descend = []
+        for name in sorted(dirs):
+            path = parent / name
+            if path.is_symlink():
+                count("symlinks")
+            elif (
+                path == exclude
+                or name in SKIP_DIRS
+                or path.relative_to(root).as_posix() in SELF_DIRS
+            ):
+                count("excluded_directories")
+            else:
+                descend.append(name)
+        dirs[:] = descend
+        for name in sorted(names):
+            path = parent / name
+            if path.is_symlink():
+                count("symlinks")
                 continue
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        files.append(SourceFile(path=rel.as_posix(), text=text))
-    return files
+            if not _is_text_candidate(path):
+                count("unsupported_files")
+                continue
+            try:
+                info = path.stat()
+                if not stat.S_ISREG(info.st_mode):
+                    count("unsupported_files")
+                    continue
+                if info.st_size > MAX_BYTES:
+                    count("oversize_files")
+                    continue
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                count("unreadable_files")
+                continue
+            files.append(SourceFile(path=path.relative_to(root).as_posix(), text=text))
+    return sorted(files, key=lambda src: Path(src.path))
 
 
-def _package_deps(root: Path) -> dict[str, str]:
-    pkg = root / "package.json"
-    if not pkg.is_file():
+def _package_deps(files: list[SourceFile]) -> dict[str, str]:
+    pkg = next((src for src in files if src.path == "package.json"), None)
+    if pkg is None:
         return {}
     try:
-        data = json.loads(pkg.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = json.loads(pkg.text)
+    except ValueError:
         return {}
     if not isinstance(data, dict):
         return {}
@@ -166,7 +213,7 @@ STACK_MARKERS = [
 
 
 def detect_stack(root: Path, files: list[SourceFile]) -> list[str]:
-    deps = _package_deps(root)
+    deps = _package_deps(files)
     stack: list[str] = []
     for dep, label in STACK_MARKERS:
         if dep in deps and label not in stack:

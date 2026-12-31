@@ -4,7 +4,9 @@
 
 <p align="center"><strong>Turn an AI-built prototype into an engineering handoff.</strong></p>
 
-A support bot promises a callback. Does anyone get the request? vibexray points to the code behind the promise. The product manager can answer questions in a local HTML report and download a handoff with those decisions.
+The support bot in this demo promises a callback. It saves the time in memory and never sends the request to support.
+
+vibexray shows the code behind the promise. The product manager can decide who confirms the booking and send the engineer a handoff with the source lines.
 
 The command line runs 74 rules with Python 3.11 or newer. Claude Code and Codex can add a review. The scanner checks each review quote against the cited source lines.
 
@@ -13,9 +15,9 @@ pipx install vibexray
 vibexray scan ./my-prototype --open
 ```
 
-The default scan stays local. It starts neither the app nor a chat reader. Use `--run` for an app you trust and `--history` to include local build prompts. **Both options changed to opt-in in 0.2.0.**
+The default scan reads local files. Since 0.2.0, you opt in with `--run` to start a trusted app or `--history` to include local build prompts.
 
-<p align="center"><img src="https://raw.githubusercontent.com/xmpuspus/vibexray/main/docs/media/report.gif" alt="A support bot scan shows the review scope. The PM answers a callback question, downloads the handoff and opens source evidence." width="900"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/xmpuspus/vibexray/main/docs/media/report.gif" alt="The PM checks the callback code, records who confirms the booking and previews the downloaded handoff." width="1040"></p>
 
 [Install](#install) · [Read the report](#read-the-report) · [Compare scans](#compare-scans) · [Measured results](#measured-results) · [Tool comparison](https://github.com/xmpuspus/vibexray/blob/main/docs/comparison.md) · [Changelog](https://github.com/xmpuspus/vibexray/blob/main/CHANGELOG.md)
 
@@ -65,11 +67,13 @@ The scan writes three files in `./vibexray-report`. Choose a different folder wi
 
 ### Record decisions before you hand off
 
-Open the report in a browser. Answer up to ten questions. Click a source link to check the code behind a question. Choose **Download handoff** to save `handoff-with-decisions.md`. It has the full handoff and marks each decision as answered or open.
+Select a question under **Decisions**. Follow its source link to check the code. Enter an answer or leave it open. You can switch questions without losing your work.
+
+Choose **Preview handoff** to read the Markdown. Choose **Download handoff** to save `handoff-with-decisions.md`. It includes the full handoff, each question, its source and any answer you entered.
 
 Answers stay in the tab. Download before you close or reload it. The original files stay unchanged. Keep private data out of answers and inspect the download before sharing it.
 
-<p align="center"><img src="https://raw.githubusercontent.com/xmpuspus/vibexray/main/docs/media/decisions.gif" alt="A PM types an answer about staff approval and downloads a Markdown handoff." width="900"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/xmpuspus/vibexray/main/docs/media/decisions.gif" alt="The PM records who confirms the callback, leaves five questions open and downloads the Markdown handoff." width="960"></p>
 
 ### Check the evidence
 

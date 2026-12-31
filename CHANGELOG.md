@@ -2,6 +2,14 @@
 
 All notable changes to this project are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project follows [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-31
+
+- Select one question at a time and preview the Markdown before downloading it. Each decision includes its source.
+- The report uses warm paper, green controls, serif headings and thinner file bars.
+- Filters count findings even when one entry covers several locations.
+- Questions distinguish callback bookings from return approvals and link to the relevant finding when two findings share a line.
+- The new demo follows one callback from the cited code to the saved decision.
+
 ## [0.2.0] - 2026-12-31
 
 ### Changed
@@ -47,6 +55,7 @@ First release.
 - The Agent Skill in `skills/vibexray/`, with a bundled copy of the package and a launcher.
 - Plugin manifests for Claude Code and Codex.
 
+[0.2.1]: https://github.com/xmpuspus/vibexray/releases/tag/v0.2.1
 [0.2.0]: https://github.com/xmpuspus/vibexray/releases/tag/v0.2.0
 [0.1.1]: https://github.com/xmpuspus/vibexray/releases/tag/v0.1.1
 [0.1.0]: https://github.com/xmpuspus/vibexray/releases/tag/v0.1.0

@@ -108,6 +108,7 @@ class Question:
     source: str
     file: str | None = None
     line: int | None = None
+    category: str | None = None
 
 
 @dataclass

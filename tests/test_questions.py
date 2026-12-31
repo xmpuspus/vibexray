@@ -125,7 +125,7 @@ def test_auth_gap_names_the_action():
 
 def test_no_human_review_names_the_action():
     (q,) = build_questions([NO_REVIEW], NO_CHAT)
-    assert q.text == "Should a person approve 'book callback' before it happens?"
+    assert q.text == "Who should confirm the callback booking?"
 
 
 def test_conflicting_values_ask_which_is_right():
@@ -290,9 +290,8 @@ def test_human_review_without_a_tool_name_names_the_file():
         "review", "ai_no_human_review", "high", "src/agent.ts", 103, "        tools: this.tools,"
     )
     (q,) = build_questions([f], NO_CHAT)
-    assert q.text == (
-        "The AI acts on its own in src/agent.ts. Should a person approve its actions first?"
-    )
+    assert q.text == "Which actions in src/agent.ts need approval?"
+    assert "acts on its own" not in q.text
 
 
 def test_empty_inputs_give_no_questions():

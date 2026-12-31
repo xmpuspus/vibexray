@@ -41,9 +41,13 @@ If the source changed, scan again and update the citations. If the scan predates
 
 ## Save the PM decisions
 
-Enter the answers in `report.html`. Leave a field empty to keep that question open. Choose **Download handoff** before closing the tab. The file includes the decisions, original questions, citations, setup details, findings and checks. The report uses neither network requests nor browser storage to save answers.
+Open **Decisions** in `report.html`. Select a question to see its context, source line and answer field. On a phone the field opens below the question. Leave it blank to keep that question open. Switching questions keeps your edits in the tab.
 
-The report marks the answer and stops the download if it recognizes a key or password pattern. Remove the value before trying again. Check your downloads folder for the file. If the browser blocks downloads or disables JavaScript, edit a copy of `handoff.md` instead.
+**Preview handoff** opens the Markdown at the decisions. Press Escape or choose **Close** to return to the report. Choose **Download handoff** before closing the tab. The file includes the decisions, original questions, citations, setup details, findings and checks. Printing includes every decision.
+
+The report keeps answers in memory. It does not send them over the network or save them to browser storage.
+
+If the report recognizes a key or password pattern, it marks the answer and disables the preview and download. Remove the value before trying again. Check your downloads folder for the file. If the browser blocks downloads or disables JavaScript, edit a copy of `handoff.md` instead.
 
 ## Check the changes
 
@@ -91,7 +95,9 @@ make corpus
 make app-gif
 ```
 
-The first four targets use the [recorded review and matching source](../tests/fixtures/review/). The browser recording enters an example PM decision and downloads the real handoff. The terminal compares two scans of that source, one with the review. The separate app recording starts the pinned Next.js support bot and needs page screenshots to succeed.
+The first four targets use the [recorded review and matching source](../tests/fixtures/review/). The main GIF follows a callback from the in-memory booking at `src/tools.ts:204` to a PM decision about the tool at line 188. The recorder checks the answer and citation in the download and compares the entire file with the preview.
+
+The terminal compares two scans of that source, one with the review. The separate app recording starts the pinned Next.js support bot and needs page screenshots to succeed.
 
 ## Check an installed release
 
@@ -99,7 +105,8 @@ Build the wheel after the local checks. Install it in a fresh environment and ru
 
 ```bash
 uv build
-uv venv tmp/release-smoke
-uv pip install --python tmp/release-smoke/bin/python dist/vibexray-0.2.0-py3-none-any.whl
-python3 scripts/smoke_release.py tmp/release-smoke/bin/vibexray 0.2.0
+env_dir="$(mktemp -d)"
+uv venv "$env_dir"
+uv pip install --python "$env_dir/bin/python" dist/vibexray-0.2.1-py3-none-any.whl
+python3 scripts/smoke_release.py "$env_dir/bin/vibexray" 0.2.1
 ```

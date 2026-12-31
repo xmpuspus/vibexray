@@ -33,14 +33,14 @@ APP = (SIZE, SIZE - BAND)
 
 # Report section -> the caption above it. Each caption says what the section shows.
 STORY = [
-    ("top", "Review the findings.", "See which files need attention."),
-    ("decisions", "Answer the PM questions.", "Download the handoff with decisions."),
+    ("top", "Six files to review.", "Two contain both demo code and risks."),
+    ("decisions", "Who confirms a callback?", "Record the decision in the handoff."),
     ("first", "Start with three checks.", "Follow each link to the code."),
-    ("parts", "Review the file map.", "Choose an action to see its files."),
-    ("fake", "Find sample records", "and actions that only look finished."),
+    ("parts", "The file map covers nine files.", "Choose a row to see the code."),
+    ("fake", "The bot books a callback.", "Does the request reach support?"),
     ("risks", "Filter findings by priority.", "Inspect the cited lines."),
     ("setup", "See which tools and scripts", "the project declares."),
-    ("engineer", "Share the handoff.", "It links each finding to the code."),
+    ("engineer", "Send the engineer handoff.md.", "Each finding has a file and line."),
 ]
 INTRO_SECONDS = 3.0
 OUTRO_SECONDS = 5.0
@@ -53,7 +53,7 @@ FPS = 10
 MAX_FRAMES = 500
 MAX_BYTES = 5_000_000
 
-NAVY, STEEL, MIST, WHITE = "#0B2545", "#9DB8DE", "#C9D3DF", "#FFFFFF"
+INK, SAGE, STONE, PAPER = "#1D3027", "#B9DCC0", "#D4D8CA", "#FBF9F3"
 FONT = "'Helvetica Neue', Helvetica, Arial, sans-serif"
 MONO = "'SF Mono', Menlo, monospace"
 LOGO = (REPO / "docs" / "media" / "logo.svg").read_text()
@@ -61,8 +61,8 @@ LOGO = (REPO / "docs" / "media" / "logo.svg").read_text()
 
 def page_html(body: str, height: int) -> str:
     return f"""<!doctype html><html><head><style>
-html, body {{ margin: 0; width: {SIZE}px; height: {height}px; background: {NAVY};
-  font-family: {FONT}; color: {WHITE}; -webkit-font-smoothing: antialiased; }}
+html, body {{ margin: 0; width: {SIZE}px; height: {height}px; background: {INK};
+  font-family: {FONT}; color: {PAPER}; -webkit-font-smoothing: antialiased; }}
 svg {{ display: block; }}
 </style></head><body>{body}</body></html>"""
 
@@ -74,11 +74,11 @@ def logo(px: int) -> str:
 def band_html(line1: str, line2: str) -> str:
     return page_html(
         f"""<div style="height:{BAND}px; box-sizing:border-box; padding:28px 56px 0;
-  border-bottom:1px solid #1d3a63">
-  <div style="display:flex; align-items:center; gap:12px; font-size:22px; color:{MIST};
+  border-bottom:1px solid #526557">
+  <div style="display:flex; align-items:center; gap:12px; font-size:22px; color:{STONE};
     font-weight:600">{logo(30)} vibexray</div>
-  <div style="margin-top:18px; font-size:44px; line-height:52px; font-weight:700;
-    letter-spacing:-.6px">{line1} <span style="color:{STEEL}">{line2}</span></div>
+  <div style="margin-top:18px; font:normal 46px/52px Georgia, serif;
+    letter-spacing:-.6px">{line1} <span style="color:{SAGE}">{line2}</span></div>
 </div>""",
         BAND,
     )
@@ -89,11 +89,11 @@ def intro_html() -> str:
         f"""<div style="height:{SIZE}px; display:flex; flex-direction:column; justify-content:center;
   padding:0 96px; box-sizing:border-box">
   {logo(132)}
-  <div style="margin-top:44px; font-size:96px; font-weight:800; letter-spacing:-2.5px">vibexray</div>
-  <div style="margin-top:22px; font-size:48px; line-height:60px; font-weight:600; color:{MIST}">
+  <div style="margin-top:44px; font:normal 104px Georgia, serif; letter-spacing:-2.5px">vibexray</div>
+  <div style="margin-top:22px; font-size:48px; line-height:60px; font-weight:600; color:{STONE}">
     Turn an AI-built prototype into a handoff
-    <span style="color:{STEEL}">with decisions and source lines</span>.</div>
-  <div style="margin-top:48px; font-size:30px; color:{MIST}">A skill for Claude Code and Codex</div>
+    <span style="color:{SAGE}">with decisions and source lines</span>.</div>
+  <div style="margin-top:48px; font-size:30px; color:{STONE}">A skill for Claude Code and Codex</div>
 </div>""",
         SIZE,
     )
@@ -101,20 +101,20 @@ def intro_html() -> str:
 
 def outro_html() -> str:
     cmd = (
-        f"margin-top:20px; font-family:{MONO}; font-size:30px; padding:22px 28px; border-radius:14px;"
-        " background:#071a33; border:1px solid #1d3a63"
+        f"margin-top:20px; font-family:{MONO}; font-size:30px; padding:22px 28px; border-radius:3px;"
+        " background:#14241D; border:1px solid #526557"
     )
     return page_html(
         f"""<div style="height:{SIZE}px; display:flex; flex-direction:column; justify-content:center;
   padding:0 96px; box-sizing:border-box">
   <div style="display:flex; align-items:center; gap:24px; font-size:60px; font-weight:800;
     letter-spacing:-1.5px">{logo(88)} vibexray</div>
-  <div style="margin-top:56px; font-size:30px; color:{MIST}">In Claude Code</div>
-  <div style="{cmd}"><span style="color:#6f86a6">/</span>plugin marketplace add
-    <span style="color:{STEEL}">xmpuspus/vibexray</span></div>
-  <div style="margin-top:36px; font-size:30px; color:{MIST}">Or the command line</div>
-  <div style="{cmd}"><span style="color:#6f86a6">$</span> pipx install
-    <span style="color:{STEEL}">vibexray</span></div>
+  <div style="margin-top:56px; font-size:30px; color:{STONE}">In Claude Code</div>
+  <div style="{cmd}"><span style="color:#AABCAE">/</span>plugin marketplace add
+    <span style="color:{SAGE}">xmpuspus/vibexray</span></div>
+  <div style="margin-top:36px; font-size:30px; color:{STONE}">Or the command line</div>
+  <div style="{cmd}"><span style="color:#AABCAE">$</span> pipx install
+    <span style="color:{SAGE}">vibexray</span></div>
   <div style="margin-top:52px; font-size:34px; font-weight:600">github.com/xmpuspus/vibexray</div>
 </div>""",
         SIZE,
@@ -190,7 +190,7 @@ def timeline(frames: list[tuple[float, bytes]], end: float) -> list[tuple[bytes,
 
 def compose(band: Image.Image, png: bytes) -> Image.Image:
     shot = Image.open(io.BytesIO(png)).convert("RGB")
-    frame = Image.new("RGB", (SIZE, SIZE), NAVY)
+    frame = Image.new("RGB", (SIZE, SIZE), INK)
     frame.paste(band, (0, 0))
     frame.paste(shot.resize(APP, Image.LANCZOS), (0, BAND))
     return frame

@@ -1,8 +1,8 @@
 """Record a real browser walk through a vibexray report and save it as a GIF.
 
-The script opens report.html in Chromium and scrolls to each section in the order a PM
-reads it. Chromium's screencast streams every painted frame as a lossless PNG with its
-time. ffmpeg joins the frames with their real timing, and gifsicle makes the GIF small.
+The main recording follows one callback from its source to the saved Markdown.
+Feature recordings open one section each. Chromium sends the painted frames as PNGs
+with timestamps. ffmpeg joins them and gifsicle optimizes the result.
 
     uv run python scripts/record_report.py tmp/hero/report/report.html docs/media/report.gif
 """
@@ -21,28 +21,49 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 from video_to_gif import to_gif
 
-SIZE = {"width": 1280, "height": 800}
-# Section id and seconds to stay on it.
-STOPS = [
-    ("top", 3.5),
-    ("decisions", 2.0),
-    ("first", 3.0),
-    ("parts", 3.0),
-    ("fake", 3.0),
-    ("risks", 3.5),
-    ("setup", 3.0),
-]
+FEATURE = {"width": 960, "height": 610}
+# Frame the filtered finding and the whole decision list at the same scale.
+STORY = {"width": 1040, "height": 536}
+SECTIONS = ("decisions", "first", "parts", "fake", "risks", "setup", "app", "chat", "engineer")
+ANSWER = "Send the request to the support queue. Confirm the time only after an agent accepts."
+
+
+def save_decision(page) -> str:
+    field = page.get_by_role(
+        "textbox", name="Who should confirm the callback booking? Your decision"
+    )
+    field.fill(ANSWER)
+    page.wait_for_timeout(2100)
+    with page.expect_download() as saved:
+        page.locator("#download").click()
+    content = saved.value.path().read_text()
+    if ANSWER not in content or "Source src/tools.ts:188" not in content:
+        raise RuntimeError("Missing callback decision or source in downloaded handoff")
+    return content
+
+
+def walk_callback(page) -> None:
+    page.wait_for_timeout(2500)
+    card = page.locator("#fake .card:visible")
+    card.locator("summary").click()
+    card.get_by_text("bookedSlots.add(key);", exact=True).wait_for()
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(3100)
+    page.locator("#decisions").evaluate("section => section.scrollIntoView()")
+    page.wait_for_timeout(1800)
+    content = save_decision(page)
+    page.wait_for_timeout(1000)
+    page.locator("#preview").click()
+    page.mouse.move(0, 0)
+    if page.locator("dialog pre").text_content() != content:
+        raise RuntimeError("Preview differs from the downloaded handoff")
+    page.wait_for_timeout(500)
 
 
 def interact(page, sid: str) -> None:
     if sid == "decisions":
-        field = page.locator(".q textarea").first
-        field.press_sequentially("Yes. Support staff must approve callbacks.", delay=45)
-        page.wait_for_timeout(650)
-        with page.expect_download() as saved:
-            page.locator("#download").click()
-        if saved.value.failure():
-            raise RuntimeError("Handoff download failed")
+        page.wait_for_timeout(950)
+        save_decision(page)
     if sid in ("fake", "risks") and page.locator(f"#{sid} select").count():
         page.locator(f"#{sid} select").select_option("high")
         page.wait_for_timeout(600)
@@ -67,6 +88,17 @@ def walk_section(page, sid: str) -> None:
     page.evaluate("id => document.getElementById(id).scrollIntoView({behavior: 'smooth'})", sid)
     settle(page)
     interact(page, sid)
+    if sid == "decisions":
+        page.wait_for_timeout(1200)
+        page.get_by_role("button", name="Does the return request need staff approval").click()
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(2500)
+        page.get_by_role("button", name="Who should confirm the callback booking").click()
+        page.mouse.move(0, 0)
+        if page.locator(".q textarea:visible").input_value() != ANSWER:
+            raise RuntimeError("Switching questions lost the callback decision")
+        page.wait_for_timeout(500)
+        return
     page.wait_for_timeout(2500)
     for _ in range(4):
         rest = page.evaluate(
@@ -84,7 +116,7 @@ def record(report: Path, work: Path, section: str | None = None) -> Path:
     frames: list[tuple[float, bytes]] = []
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_page(viewport=SIZE)
+        page = browser.new_page(viewport=FEATURE if section else STORY)
         page.goto(report.resolve().as_uri())
         page.wait_for_load_state("networkidle")
         if section:
@@ -92,10 +124,13 @@ def record(report: Path, work: Path, section: str | None = None) -> Path:
                 raise SystemExit(f"{report} has no #{section} section")
             if section == "app" and not page.locator("#app img").count():
                 raise SystemExit("The app recording requires a scan with page screenshots.")
-            # A feature GIF opens just above its own section, so the jump from the top stays out.
             page.evaluate("id => document.getElementById(id).scrollIntoView()", section)
-            page.evaluate("window.scrollBy(0, -80)")
-            settle(page)
+        else:
+            search = page.locator("#fake input")
+            search.fill("booked callback")
+            search.blur()
+            page.locator("#fake").evaluate("section => section.scrollIntoView()")
+        settle(page)
         cdp = page.context.new_cdp_session(page)
 
         def on_frame(params: dict) -> None:
@@ -104,20 +139,10 @@ def record(report: Path, work: Path, section: str | None = None) -> Path:
 
         cdp.on("Page.screencastFrame", on_frame)
         cdp.send("Page.startScreencast", {"format": "png", "everyNthFrame": 1})
-        for sid, seconds in [] if section else STOPS:
-            if sid == "top":
-                page.evaluate("window.scrollTo({top: 0})")
-            elif page.locator(f"#{sid}").count():
-                page.evaluate(
-                    "id => document.getElementById(id).scrollIntoView({behavior: 'smooth'})", sid
-                )
-            else:
-                continue
-            settle(page)
-            interact(page, sid)
-            page.wait_for_timeout(int(seconds * 1000))
         if section:
             walk_section(page, section)
+        else:
+            walk_callback(page)
         end = time.time()
         cdp.send("Page.stopScreencast")
         browser.close()
@@ -146,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("gif", type=Path, help="Output GIF path")
     parser.add_argument(
         "--section",
-        choices=[sid for sid, _ in STOPS if sid != "top"] + ["app", "chat", "engineer"],
+        choices=SECTIONS,
         help="Record one section only, for a feature GIF",
     )
     args = parser.parse_args(argv)
@@ -158,7 +183,14 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         video = record(args.report, Path(tmp), args.section)
         # The screencast sends no frame for a still screen, so the last frame needs its hold.
-        to_gif(video, args.gif, width=900, fps=8, lossy=30, hold=2.5 if args.section else 0.0)
+        to_gif(
+            video,
+            args.gif,
+            width=(FEATURE if args.section else STORY)["width"],
+            fps=10,
+            lossy=0,
+            hold=2.5 if args.section else 3.8,
+        )
     print(f"Wrote {args.gif} ({args.gif.stat().st_size // 1024} KB)")
     return 0
 

@@ -91,10 +91,8 @@ def to_gif(
             )
             raw = held
         gif.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(
-            ["gifsicle", "-O3", f"--lossy={lossy}", "--colors", "128", str(raw), "-o", str(gif)],
-            check=True,
-        )
+        options = [f"--lossy={lossy}", "--colors", "128"] if lossy else []
+        subprocess.run(["gifsicle", "-O3", *options, str(raw), "-o", str(gif)], check=True)
 
 
 def main(argv: list[str] | None = None) -> int:

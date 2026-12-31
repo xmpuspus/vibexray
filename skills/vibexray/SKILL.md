@@ -4,7 +4,7 @@ description: X-rays a prototype built with AI and writes a PM report, an enginee
 license: MIT
 compatibility: The scan needs Python 3.11 or newer and no network. The app run is optional. It needs Node, Playwright, and network access to install packages.
 metadata:
-  version: "0.2.0"
+  version: "0.2.1"
   repository: https://github.com/xmpuspus/vibexray
 ---
 
@@ -46,7 +46,7 @@ vibexray checks each review finding line by line. It keeps a finding only if the
 
    The command prints the kept count, the dropped count, and the reason for each drop. If a drop comes from a wrong line or a wrong quote, fix that entry and run the step again. Do not add new findings to replace drops.
 9. Tell the PM which checks ran. List up to three decisions. Explain any review drops or missing observations.
-10. Show the PM how to answer in `report.html` and download the handoff before closing the tab. For a rescan, save to another folder and run `python3 scripts/run_vibexray.py compare <before> <after>`. Check scope warnings before comparing results.
+10. Show the PM how to select a decision in `report.html`, preview the handoff and download it before closing the tab. For a rescan, save to another folder and run `python3 scripts/run_vibexray.py compare <before> <after>`. Check scope warnings before comparing results.
 
 ## Review checklist
 

@@ -120,8 +120,11 @@ def _hero(r: ScanResult) -> str:
         )
     )
     limits = "".join(f"<li>{e(row)}</li>" for row in coverage(r))
+    title = e(headline(r))
+    if r.files_scanned and r.findings:
+        title = f"Review {plural(len(r.findings), 'finding')} <small>in {e(r.app_name)}</small>"
     return (
-        f'<div class="hero"><h1>{e(headline(r))}</h1><p class="lede">{lede}</p>'
+        f'<div class="hero"><h1>{title}</h1><p class="lede">{lede}</p>'
         f'<details class="scope"><summary>{e(scope(r))}</summary><ul>{limits}</ul></details>'
         f'<ul class="stats" aria-label="Findings by priority">{stats}</ul>'
         f'<p class="next">{step}</p><nav id="sections" tabindex="-1" aria-label="Report sections">'
@@ -202,27 +205,51 @@ def _decisions(r: ScanResult) -> str:
         )
     items = []
     for i, q in enumerate(r.questions, start=1):
-        src = f"From <code>{_where(q.file, q.line)}</code>" if q.file else "From your build chat"
-        finding = next((f for f in r.findings if (f.file, f.line) == (q.file, q.line)), None)
+        src = f"<code>{_where(q.file, q.line)}</code>" if q.file else "Build chat"
+        finding = next(
+            (
+                f
+                for f in r.findings
+                if (f.file, f.line) == (q.file, q.line)
+                and (not q.category or f.category == q.category)
+            ),
+            None,
+        )
         if finding:
             src = f'<a href="#{_anchor(finding)}">{src}</a>'
         items.append(
-            f'<li class="q"><span class="qn">{i}</span><div><label class="qt" for="answer-{i}">{e(q.text)}</label>'
-            f'<p class="qw" id="why-{i}">{e(q.why)} <span class="qf">{src}</span></p>'
+            f'<li class="q" style="--row:{i}">'
+            f'<button class="pick" type="button" id="pick-{i}" aria-controls="editor-{i}" '
+            f'aria-expanded="true"><span class="qn">{i:02d}</span>'
+            f'<span class="qt" id="title-{i}">{e(q.text)}</span>'
+            '<span class="mark" aria-hidden="true"></span><span class="sr"></span></button>'
+            f'<div class="editor" id="editor-{i}">'
+            f'<p class="qw" id="why-{i}">{e(q.why)}</p>'
+            f'<div class="qf">Source {src}</div>'
+            f'<label for="answer-{i}" id="label-{i}">Your decision</label>'
             f'<p id="error-{i}" class="field-error" hidden>Remove the possible private value from this answer before downloading.</p>'
-            f'<textarea id="answer-{i}" aria-describedby="why-{i}" rows="2" maxlength="4000" '
-            'placeholder="Your decision or leave open" autocomplete="off"></textarea>'
+            f'<textarea id="answer-{i}" aria-labelledby="title-{i} label-{i}" '
+            f'aria-describedby="why-{i}" rows="3" maxlength="4000" '
+            'placeholder="Leave blank to keep this open" autocomplete="off"></textarea>'
             '<p class="print-answer"></p></div></li>'
         )
     n = len(r.questions)
-    title = f"You have {plural(n, 'decision')} to make"
     controls = (
-        '<div class="answer-tools"><button type="button" id="download" disabled>Download handoff</button>'
-        f'<span id="progress" role="status">0 of {n} answered</span></div>'
-        '<p class="hint">Download before closing this tab. Leave out private information.</p>'
+        '<div class="answer-tools"><h2>Decisions</h2>'
+        f'<span id="progress" role="status">0 of {n} answered</span>'
+        '<button type="button" id="download" disabled>Download handoff</button>'
+        '<button type="button" id="preview" disabled>Preview handoff</button></div>'
         "<noscript>Enable JavaScript to download answers or edit handoff.md directly.</noscript>"
     )
-    return _section("decisions", title, controls + f'<ol class="qs">{"".join(items)}</ol>')
+    return (
+        f'<section id="decisions" class="sec" tabindex="-1">{controls}'
+        f'<ol class="qs" style="--total:{n}">{"".join(items)}</ol>'
+        '<p class="hint">Answers stay in this tab. Download before closing it. Leave out private information.</p>'
+        '<a class="back" href="#sections">Back to sections</a>'
+        '<dialog aria-labelledby="preview-title" id="handoff-preview">'
+        '<form method="dialog"><h3 id="preview-title">handoff-with-decisions.md</h3>'
+        '<button>Close</button></form><pre tabindex="0"></pre></dialog></section>'
+    )
 
 
 def _parts(r: ScanResult) -> str:
@@ -303,13 +330,13 @@ def _card(fs: list[Finding], words: dict[str, str], heading: str) -> str:
         if files > 1:
             lead += f" in {files:,} files"
     src_cls = "unchecked" if found_by(first).endswith("not checked") else ""
-    fix = f" {e(first.engineer_text)}" if same_fix else ""
+    fix = f'<p class="recommendation">{e(first.engineer_text)}</p>' if same_fix else ""
     locs = [_location(f, not same_fix) for f in fs]
     return (
         f'<article class="card {sev}"><{heading} class="ct">{e(first.pm_text)}</{heading}>'
-        f'<p class="fix"><b class="pri {sev}">{lead}.</b>{fix} '
+        f'<p class="fix"><b class="pri {sev}">{lead}.</b> '
         f'<span class="src {src_cls}">{found_by(first)}.</span></p>'
-        f"{_more(locs, SHOWN, cls='locs')}</article>"
+        f"{_more(locs, SHOWN, cls='locs')}{fix}</article>"
     )
 
 

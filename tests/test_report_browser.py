@@ -101,7 +101,7 @@ def test_first_screen_shows_the_answer(browser, tmp_path, monkeypatch):
         width, height = VIEWPORTS[name]
         page, _ = open_report(browser, html, (width, height))
         try:
-            for selector in ("h1", ".stats", "#decisions h2", "#decisions .q"):
+            for selector in ("h1", ".stats", "#decisions h2", "#decisions .pick"):
                 box = page.locator(selector).first.bounding_box()
                 assert box and box["y"] < height, (name, selector)
         finally:
@@ -145,6 +145,7 @@ def test_answer_download_preserves_evidence_and_open_items(browser, tmp_path, mo
         assert fields.first.get_attribute("aria-describedby") == "why-1"
         fields.first.fill("sk-" + "A1b2C3d4" * 4)
         assert page.locator("#download").is_disabled()
+        assert page.locator("#preview").is_disabled()
         assert "private" in page.locator("#progress").inner_text()
         assert fields.first.get_attribute("aria-invalid") == "true"
         assert "error-1" in fields.first.get_attribute("aria-describedby").split()
@@ -169,8 +170,47 @@ def test_answer_download_preserves_evidence_and_open_items(browser, tmp_path, mo
         assert "await sleep(tracking_number.endsWith" in content
         assert html.with_name("handoff.md").read_text() == original
         assert page.locator(".qt").first.inner_text() in content
+        assert "Source src/tools.ts:188" in content
+        page.locator("#preview").click()
+        assert page.locator("dialog pre").text_content() == content
+        page.keyboard.press("Escape")
+        assert not page.locator("dialog").is_visible()
         assert overflow(page) <= 0
         assert seen == {"errors": [], "requests": [html.as_uri()]}
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("width", [320, 960])
+def test_each_decision_keeps_its_answer_and_citation(browser, tmp_path, monkeypatch, width):
+    page, seen = open_report(browser, review_report(tmp_path, monkeypatch), (width, 700))
+    try:
+        callback = page.locator(".q").filter(has_text="confirm the callback")
+        returns = page.locator(".q").filter(has_text="return request")
+        answer = "Wait for a support agent to confirm the time."
+        callback.locator("textarea").fill(answer)
+        returns.locator(".pick").click()
+        assert page.locator(".q textarea:visible").count() == 1
+        assert returns.locator("textarea").is_visible()
+        assert returns.locator("textarea").input_value() == ""
+        link = returns.locator(".qf a")
+        assert "src/tools.ts:159" in link.inner_text()
+        link.click()
+        target = page.locator(link.get_attribute("href"))
+        target.locator("pre").first.wait_for()
+        assert "approves a refund" in target.locator("xpath=ancestor::article").inner_text()
+        assert "requestConfirmation" in target.locator("pre").first.inner_text()
+        page.locator("#decisions").evaluate("e => e.scrollIntoView()")
+        before = page.evaluate("window.scrollY")
+        callback.locator(".pick").click()
+        if width == 960:
+            assert page.evaluate("window.scrollY") == before
+        assert callback.locator("textarea").input_value() == answer
+        page.emulate_media(media="print")
+        assert page.locator(".print-answer:visible").count() == page.locator(".q").count()
+        assert callback.locator(".print-answer").inner_text() == answer
+        assert returns.locator(".print-answer").inner_text() == "Open"
+        assert seen["errors"] == []
     finally:
         page.close()
 
@@ -179,6 +219,9 @@ def test_filters_and_question_evidence(browser, tmp_path, monkeypatch):
     html = review_report(tmp_path, monkeypatch)
     page, seen = open_report(browser, html, VIEWPORTS["laptop"])
     try:
+        assert page.locator("#fake output").inner_text() == "10 of 10 findings"
+        page.locator("#fake input").fill("booked callback")
+        assert page.locator("#fake output").inner_text() == "1 of 10 findings"
         page.locator("#risks input").fill("no matching report card")
         assert page.locator("#risks .card:visible").count() == 0
         assert "No matches" in page.locator("#risks output").inner_text()

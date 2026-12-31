@@ -74,6 +74,7 @@ _TOOL_NAME = re.compile(
     r"""|([A-Za-z_]\w*)\s*[:=]\s*(?:tool|createTool|defineTool)\("""
 )
 _PAGE_FILES = ("route", "page")
+_CONFIRM_ACTION = re.compile(r"""\brequestConfirmation\(\s*['"]([A-Za-z_][\w-]*)['"]""")
 
 
 def _words(text: str) -> int:
@@ -100,9 +101,19 @@ def _prompt_rule(f: Finding) -> Question:
 def _sample_data(f: Finding, subject: str) -> Question:
     # A rule sets related_file to the data file. A review sets it to any second place.
     where = (f.related_file if f.source == "rule" else None) or f.file
+    if f.category == "ai_fake_tool" and f.verified and f.source == "review":
+        simulated = re.match(r"([\w -]{2,45}) is simulated\b", f.pm_text)
+        subject = simulated[1].lower() if simulated else f"the data for {where}"
+        return Question(
+            text=f"Which service should provide {subject}?",
+            why=f.pm_text,
+            source="finding",
+            file=f.file,
+            line=f.line,
+        )
     return Question(
         text=f"{subject} sample data from {where}. Where does the real data come from?",
-        why="The engineer needs the real source before the sample data can go.",
+        why="Identify the system that owns these records and who updates them.",
         source="finding",
         file=f.file,
         line=f.line,
@@ -134,7 +145,7 @@ def _auth(gaps: list[Finding]) -> Question:
     if None in targets:
         text = "Who should have access to the actions in this code?"
         if places:
-            text = f"Who can use {places[0]} and the other actions flagged here?"
+            text = f"Who should have access to {places[0]} and its related actions?"
         why = "Check where the app verifies the user's identity and permissions."
     elif len(places) == 1:
         text = f"Who may open {places[0]}?"
@@ -150,20 +161,42 @@ def _auth(gaps: list[Finding]) -> Question:
         why = f"Check who can use these {len(places)} places and how the app enforces that choice."
     # A grouped question can mention a route from a later finding.
     cited = gaps[targets.index(places[0])] if places else gaps[0]
-    return Question(text=text, why=why, source="finding", file=cited.file, line=cited.line)
+    return Question(
+        text=text,
+        why=why,
+        source="finding",
+        file=cited.file,
+        line=cited.line,
+        category=cited.category,
+    )
 
 
 def _human_review(f: Finding) -> Question:
     m = _TOOL_NAME.search(f.snippet)
     name = next((g for g in m.groups() if g), None) if m else None
-    text = (
-        f"Should a person approve '{re.sub(r'[_-]+', ' ', name)}' before it happens?"
-        if name
-        else f"The AI acts on its own in {f.file}. Should a person approve its actions first?"
-    )
+    confirmation = _CONFIRM_ACTION.search(f.quote or f.snippet)
+    if confirmation:
+        action = re.sub(r"[_-]+", " ", confirmation.group(1)).removeprefix("create ")
+        text = f"Does the {action} need staff approval too?"
+        why = (
+            f.pm_text
+            if f.verified and f.source == "review"
+            else ("The code already asks for confirmation. Decide whether staff should review it.")
+        )
+    elif name:
+        action = re.sub(r"[_-]+", " ", name)
+        if action.startswith("book "):
+            text = f"Who should confirm the {action[5:]} booking?"
+            why = "Can the bot promise a time immediately, or should someone check availability first?"
+        else:
+            text = f"Who needs to approve '{action}'?"
+            why = "Decide when the bot should wait for permission and who can give it."
+    else:
+        text = f"Which actions in {f.file} need approval?"
+        why = "Choose which actions the bot can take on its own."
     return Question(
         text=text,
-        why="Decide who can approve this action and what happens if they decline.",
+        why=why,
         source="finding",
         file=f.file,
         line=f.line,
@@ -277,6 +310,7 @@ def build_questions(findings: list[Finding], history: History) -> list[Question]
             if f is gaps[0]:
                 questions.append(_auth(gaps))
         elif q := _from_finding(f):
+            q.category = f.category
             questions.append(q)
     questions += _chat_questions(findings, history)
     seen: set[str] = set()

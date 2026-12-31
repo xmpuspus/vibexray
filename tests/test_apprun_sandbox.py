@@ -28,7 +28,17 @@ def test_scan_inside_a_sandbox_reports_the_block_and_finishes(tmp_path):
     shutil.copytree(FIXTURE, app)
     out = tmp_path / "report"
     env = {**os.environ, "PYTHONPATH": str(REPO / "src"), "NO_COLOR": "1"}
-    cmd = [sys.executable, "-m", "vibexray", "scan", str(app), "--out", str(out), "--no-history"]
+    cmd = [
+        sys.executable,
+        "-m",
+        "vibexray",
+        "scan",
+        str(app),
+        "--out",
+        str(out),
+        "--run",
+        "--no-history",
+    ]
     result = subprocess.run(
         ["sandbox-exec", "-p", PROFILE, *cmd],
         capture_output=True,

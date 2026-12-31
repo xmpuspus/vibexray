@@ -12,7 +12,7 @@ Only the latest release gets fixes.
 
 ## What the tool does with your code
 
-- The scan reads files in the folder that you name. It sends nothing over the network.
-- The scan runs no code from the scanned folder. An app run happens only when you do not pass `--no-run`.
-- An app run installs with `--ignore-scripts` and a clean environment.
-- The report hides the secret values that it recognizes, such as API keys and passwords. It shows the file and the line.
+- The default scan reads local files and writes a report. It does not run the prototype or send source over the network.
+- Use `--history` to include local build prompts. Agent reviews use your Claude Code or Codex session.
+- Use `--run` only with projects you trust. It starts code in a temporary copy with a clean environment. Package installs use `--ignore-scripts`. A running app can still access the network and local resources.
+- The scanner masks recognized key patterns. Review the report, downloaded handoff and screenshots for private data before you share them.

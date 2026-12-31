@@ -93,7 +93,9 @@ def test_stop_signal_cleans_up_the_server_and_the_copy(tmp_path):
     temp.mkdir()
     env = {**os.environ, "PYTHONPATH": str(REPO / "src"), "NO_COLOR": "1", "TMPDIR": str(temp)}
     cmd = [sys.executable, "-m", "vibexray", "scan", str(root), "--out", str(tmp_path / "out")]
-    proc = subprocess.Popen([*cmd, "--no-history"], env=env, stderr=subprocess.PIPE, text=True)
+    proc = subprocess.Popen(
+        [*cmd, "--run", "--no-history"], env=env, stderr=subprocess.PIPE, text=True
+    )
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline and not _running(marker):
         time.sleep(0.2)

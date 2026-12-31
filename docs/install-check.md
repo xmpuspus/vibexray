@@ -1,42 +1,28 @@
-# Both Claude Code and Codex accept the vibexray plugin
+# Plugin checks for vibexray 0.2.0
 
-Checked on 2026-10-03 with `claude` 2.1.288 and `codex-cli` 0.160.0. No command wrote to `~/.claude`, `~/.codex`, or `~/.agents`.
+On 31 December 2026 we checked a clean archive of the repository with Claude Code 2.1.358 and codex-cli 0.180.0-alpha.5.1. The tests used a local marketplace. They did not cover Cowork or installing directly from GitHub.
 
-## Claude Code validation passes
+## Claude Code recognized the skill
 
-The check ran `claude plugin validate <worktree>`, and it exited 0.
+`claude plugin validate` found `vibexray:vibexray` and passed with one warning. Claude Code ignores the root `CLAUDE.md` as plugin context. That file points contributors to the repository guide. The [skill](../skills/vibexray/SKILL.md) has the instructions for running a scan.
 
-```text
-Validating marketplace manifest: <worktree>/.claude-plugin/marketplace.json
+## Codex installed and enabled version 0.2.0
 
-Validation passed
+We used a temporary `CODEX_HOME` outside the plugin source. Keeping these folders separate avoids copying the cache into itself. Codex listed `vibexray@vibexray` as installed and enabled. The cached launcher printed `vibexray 0.2.0`.
+
+Run these commands from the repository root. Each run creates a fresh directory.
+
+```bash
+mkdir -p tmp
+scratch="$(mktemp -d "$PWD/tmp/plugin-check.XXXXXX")"
+mkdir "$scratch/source" "$scratch/codex"
+git archive HEAD | tar -x -C "$scratch/source"
+claude plugin validate "$scratch/source"
+(
+  export CODEX_HOME="$scratch/codex"
+  codex plugin marketplace add "$scratch/source"
+  codex plugin add vibexray@vibexray
+  codex plugin list
+  python3 "$CODEX_HOME/plugins/cache/vibexray/vibexray/0.2.0/skills/vibexray/scripts/run_vibexray.py" --version
+)
 ```
-
-## Codex installs the plugin from a clean copy of the repo
-
-The run used a scratch `CODEX_HOME` and left `HOME` unchanged. The source was a copy of the repo without `.venv`, `tmp`, and `.git`.
-
-The first try used the worktree itself as the source, with the scratch folder inside it. It failed with `File name too long (os error 63)`. Codex copied the scratch folder into itself. Keep the scratch folder outside the plugin source.
-
-```text
-$ codex plugin marketplace add /tmp/vibexray-install-src
-Added marketplace `vibexray` from /private/tmp/vibexray-install-src.
-Installed marketplace root: /private/tmp/vibexray-install-src
-
-$ codex plugin add vibexray@vibexray
-Added plugin `vibexray` from marketplace `vibexray`.
-Installed plugin root: <scratch>/plugins/cache/vibexray/vibexray/0.1.0
-
-$ codex plugin list
-Marketplace `vibexray`
-/private/tmp/vibexray-install-src/.agents/plugins/marketplace.json
-PLUGIN             STATUS              VERSION  SOURCE
-vibexray@vibexray  installed, enabled  0.1.0    /private/tmp/vibexray-install-src
-```
-
-The cached plugin held `skills/vibexray/SKILL.md` and `skills/vibexray/scripts/run_vibexray.py`. Running `python3 scripts/run_vibexray.py --version` from the cached skill folder printed `vibexray 0.1.0`.
-
-## Not checked
-
-- Install from the real GitHub repository. Only local paths ran.
-- Cowork install.

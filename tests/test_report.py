@@ -95,8 +95,12 @@ def test_headline_states_the_counts(sliceiq):
     fake = len({f.file for f in sliceiq.findings if f.group == "fake"})
     risky = len({f.file for f in sliceiq.findings if f.group != "fake"})
     h1 = headline_text(html)
-    assert f"{fake} parts of SliceIQ are fake." in h1
-    assert f"{risky} can break." in h1
+    assert h1 == f"Review {len(sliceiq.findings)} findings in SliceIQ"
+    text = visible_text(html)
+    assert f"demo findings in {fake} file" in text
+    assert f"risk findings in {risky} file" in text
+    affected = len({f.file for f in sliceiq.findings})
+    assert f"flagged {affected} of {sliceiq.files_scanned} files" in text
 
 
 def test_one_finding_uses_singular_copy(tmp_path):
@@ -104,8 +108,9 @@ def test_one_finding_uses_singular_copy(tmp_path):
     assert len(result.findings) == 1
     html = render_html(result)
     h1 = headline_text(html)
-    assert "1 part of ai-customer-support-agent can break" in h1
-    assert "1 parts" not in visible_text(html)
+    assert h1 == "Review 1 finding in ai-customer-support-agent"
+    assert "1 risk finding in 1 file" in visible_text(html)
+    assert "1 findings" not in visible_text(html)
 
 
 def test_every_finding_location_appears_in_both_documents(sliceiq):
@@ -213,7 +218,7 @@ def test_handoff_has_every_group_and_the_agent_section(sliceiq, empty):
             "## Parts map",
             "### Keep",
             "### Rewrite",
-            "### Throw away",
+            "### Replace demo code",
             "### Check",
             "## Findings",
             "### Fake",
@@ -255,6 +260,14 @@ def test_real_review_findings_show_their_source_and_location(tmp_path):
     data = json.loads((out / "vibexray.json").read_text())
     reviewed = [f for f in data["findings"] if f["source"] == "review"]
     assert reviewed
+    access = next(q for q in data["questions"] if "/api/chat" in q["text"])
+    assert "src/tools.ts" not in access["text"]
+    assert access["file"] == "src/server.ts" and access["line"] == 61
+    assert any(
+        f["file"] == access["file"] and f["line"] == access["line"] and "/api/chat" in f["snippet"]
+        for f in reviewed
+    )
+    assert "permissions" in access["why"]
     for f in reviewed:
         assert escape(f"{f['file']}:{f['line']}") in html.replace("<wbr>", "")
         assert f"{f['file']}:{f['line']}" in md

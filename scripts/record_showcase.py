@@ -33,14 +33,14 @@ APP = (SIZE, SIZE - BAND)
 
 # Report section -> the caption above it. Each caption says what the section shows.
 STORY = [
-    ("top", "One scan of an AI-built prototype.", "What is real, and what is fake."),
+    ("top", "Review the findings.", "See which files need attention."),
     ("decisions", "Answer the PM questions.", "Download the handoff with decisions."),
     ("first", "Start with three checks.", "Follow each link to the code."),
-    ("parts", "Review the file list.", "Keep, rewrite, throw away, or check."),
+    ("parts", "Review the file map.", "Choose an action to see its files."),
     ("fake", "Find sample records", "and actions that only look finished."),
     ("risks", "Filter findings by priority.", "Inspect the cited lines."),
     ("setup", "See which tools and scripts", "the project declares."),
-    ("engineer", "The engineer gets handoff.md,", "with every file, line, and fix."),
+    ("engineer", "Share the handoff.", "It links each finding to the code."),
 ]
 INTRO_SECONDS = 3.0
 OUTRO_SECONDS = 5.0
@@ -91,8 +91,8 @@ def intro_html() -> str:
   {logo(132)}
   <div style="margin-top:44px; font-size:96px; font-weight:800; letter-spacing:-2.5px">vibexray</div>
   <div style="margin-top:22px; font-size:48px; line-height:60px; font-weight:600; color:{MIST}">
-    See what is real and what is fake in an AI-built prototype,
-    <span style="color:{STEEL}">before the engineer builds it</span>.</div>
+    Turn an AI-built prototype into a handoff
+    <span style="color:{STEEL}">with decisions and source lines</span>.</div>
   <div style="margin-top:48px; font-size:30px; color:{MIST}">A skill for Claude Code and Codex</div>
 </div>""",
         SIZE,

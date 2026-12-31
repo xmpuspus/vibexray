@@ -120,8 +120,8 @@ def test_terminal_summary_uses_the_report_numbers(cli, tmp_path):
     files = {"fake": set(), "risk": set()}
     for f in data["findings"]:
         files["fake" if f["category"] in FAKE_CATEGORIES else "risk"].add(f["file"])
-    assert _row(result.stdout, "Fake parts") == len(files["fake"])
-    assert _row(result.stdout, "Parts that can break") == len(files["risk"])
+    assert _row(result.stdout, "Files with demo code") == len(files["fake"])
+    assert _row(result.stdout, "Files with risks") == len(files["risk"])
     assert _row(result.stdout, "Decisions for you") == len(data["questions"])
     assert "App run   The app did not run. Skipped: the scan ran with --no-run." in result.stdout
 

@@ -1,5 +1,6 @@
 """Open report.html in Chromium at three screen sizes. Every scan runs the real rules."""
 
+import json
 import os
 from pathlib import Path
 
@@ -141,15 +142,22 @@ def test_answer_download_preserves_evidence_and_open_items(browser, tmp_path, mo
         fields = page.locator(".q textarea")
         original = html.with_name("handoff.md").read_text()
         assert fields.count() > 1
+        assert fields.first.get_attribute("aria-describedby") == "why-1"
         fields.first.fill("sk-" + "A1b2C3d4" * 4)
         assert page.locator("#download").is_disabled()
         assert "private" in page.locator("#progress").inner_text()
+        assert fields.first.get_attribute("aria-invalid") == "true"
+        assert "error-1" in fields.first.get_attribute("aria-describedby").split()
+        assert page.locator("#error-1").is_visible()
         answer = "Require staff approval for returns.\n\n## Follow up with support."
         fields.first.fill(answer)
+        assert not page.locator("#error-1").is_visible()
+        assert fields.first.get_attribute("aria-describedby") == "why-1"
         assert page.locator("#progress").inner_text() == f"1 of {fields.count()} answered"
         with page.expect_download() as downloaded:
             page.locator("#download").click()
         assert downloaded.value.suggested_filename == "handoff-with-decisions.md"
+        assert "Download requested" in page.locator("#progress").inner_text()
         saved = tmp_path / downloaded.value.suggested_filename
         downloaded.value.save_as(saved)
         content = saved.read_text()
@@ -189,5 +197,62 @@ def test_filters_and_question_evidence(browser, tmp_path, monkeypatch):
         page.locator("#risks button").click()
         assert page.locator("#risks .medium.card:visible").count() > 0
         assert seen["errors"] == []
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("width", [320, 375, 1920])
+def test_keyboard_path_and_tap_targets(browser, tmp_path, monkeypatch, width):
+    html = review_report(tmp_path, monkeypatch)
+    page, seen = open_report(browser, html, (width, 812))
+    try:
+        page.keyboard.press("Tab")
+        assert page.locator(".skip:focus").count() == 1
+        page.keyboard.press("Enter")
+        page.locator("#decisions:focus").wait_for()
+        page.keyboard.press("Tab")
+        assert page.locator("#download:focus").count() == 1
+        page.locator("#decisions .back").click()
+        page.locator("#sections:focus").wait_for()
+        if width < 760:
+            page.locator(".more-links button").focus()
+            page.keyboard.press("Enter")
+            page.keyboard.press("Tab")
+            assert page.locator("nav a:focus").get_attribute("href") == "#fake"
+            page.keyboard.press("Enter")
+            page.locator("#fake:focus").wait_for()
+        page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+        small = page.evaluate("""[...document.querySelectorAll('a,button,select,input,textarea,summary')]
+            .filter(e => e.offsetHeight && (e.offsetHeight < 44 || e.offsetWidth < 44))
+            .map(e => [e.tagName, e.textContent, e.offsetWidth, e.offsetHeight])""")
+        assert not small, small
+        assert overflow(page) <= 0
+        assert seen == {"errors": [], "requests": [html.as_uri()]}
+    finally:
+        page.close()
+
+
+def test_chart_matches_file_counts_and_priority_totals(browser, tmp_path, monkeypatch):
+    html = review_report(tmp_path, monkeypatch)
+    data = json.loads(html.with_name("vibexray.json").read_text())
+    page, _ = open_report(browser, html, (375, 812))
+    try:
+        files = {f["file"] for f in data["findings"]}
+        text = page.locator(".lede").inner_text()
+        assert f"flagged {len(files)} of {data['files_scanned']} files" in text
+        for priority in ("high", "medium", "low"):
+            assert int(page.locator(f".stats .{priority} b").inner_text()) == sum(
+                f["severity"] == priority for f in data["findings"]
+            )
+        total = len(data["parts"])
+        for label, count in data["label_counts"].items():
+            link = page.locator(f'.distribution a[href="#files-{label}"]')
+            row = link.locator("xpath=ancestor::tr")
+            assert int(row.locator(".value").inner_text()) == count
+            width = row.locator(".scale").bounding_box()["width"]
+            mark = row.locator(".scale span").bounding_box()["width"]
+            assert mark == pytest.approx(width * count / total, abs=0.5)
+            link.click()
+            page.locator(f"#files-{label}:focus").wait_for()
     finally:
         page.close()

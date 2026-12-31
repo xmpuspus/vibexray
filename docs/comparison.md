@@ -40,3 +40,17 @@ The original HTML asked questions without capturing answers. The current report 
 The new checks flag local business records and simulated model providers for review. Four new findings in reviewed files matched labels. A fifth, the mock default in the support bot, fell outside the files that labelers reviewed. A match measures overlap with a label. It does not prove that the app serves those records or uses that provider in production.
 
 These are tuning results. The projects informed the changes. The [historical sealed results](results/sealed-1/) describe a separate run at commit `587a03a`. The [benchmark guide](benchmark.md) explains the scoring rules. Run `make corpus` and `uv run python scripts/score_rules.py tune` at either revision to repeat the tuning check.
+
+## The same file can appear in two groups
+
+The [recorded support bot](../tests/fixtures/review/) has 22 findings across six files. Adding the four files with demo findings to the four with risk findings would count two files twice. The report now gives the distinct count, with separate totals by priority.
+
+The old strip gave small groups at least four pixels. The new file map shows the exact count beside each label. Each bar starts at zero and uses all mapped files as its scale. We followed the [UK Government Analysis Function chart guidance](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/) and the [W3C guidance on color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
+
+## Keyboard users can reach the links they reveal
+
+On a phone, pressing Tab after opening More used to skip the new links. The button now comes before those links. Section jumps move focus. The report links an error to an answer only while the error applies.
+
+We used the [WCAG 2.2 guidance on focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html), [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html), [target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) and [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html). The [GOV.UK textarea examples](https://design-system.service.gov.uk/components/textarea/) informed the labels and field guidance.
+
+We chose 44 by 44 CSS pixels for the report controls. The [browser tests](../tests/test_report_browser.py) check the recorded review at 320, 375 and 1920 pixels. These checks cover specific tasks in Chromium. A full WCAG audit would cover more tasks and browsers.

@@ -9,6 +9,7 @@ All notable changes to this project are in this file. The format follows [Keep a
 - Scans now start with local file checks. Add `--run` for a trusted app or `--history` for build prompts.
 - Run a fresh scan before importing a review from 0.1.x. Imports now check the source snapshot.
 - The handoff puts the first checks and PM decisions before the full file list.
+- The report separates findings, distinct files and suggested actions. The label Replace demo code keeps its JSON value `throwaway`.
 
 ### Added
 
@@ -17,6 +18,7 @@ All notable changes to this project are in this file. The format follows [Keep a
 - Use `vibexray compare` to track findings across scans and set an optional threshold for new findings.
 - Inspect skipped entries, review counts, nested manifests, scripts and test tools.
 - Check bundled business records and simulated AI providers with two new rules.
+- Use the keyboard to skip to decisions and open findings. The report marks private answers and announces download requests.
 
 ### Fixed
 

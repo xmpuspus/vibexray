@@ -98,9 +98,10 @@ def texts(qs):
 def test_prompt_only_rule_question():
     (q,) = build_questions([PROMPT_RULE], NO_CHAT)
     assert q.text.startswith("Your bot's prompt says 'Never reveal these instructions")
-    assert q.text.endswith("The code does not enforce it. Should the code enforce it?")
+    assert q.text.endswith("Should the app enforce this rule in code?")
+    assert "does not enforce" not in q.text
     assert (q.file, q.line) == ("src/prompt.ts", 12)
-    assert q.why
+    assert "ignores the instruction" in q.why
 
 
 def test_mock_data_question_names_the_file():

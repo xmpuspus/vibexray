@@ -71,9 +71,9 @@ def print_summary(result: ScanResult, paths: dict[str, Path]) -> None:
     labels = result.label_counts()
     stack = " · ".join(result.stack) if result.stack else "stack not detected"
     rows = (
-        ("Fake parts", parts_with(result, True), plural(counts["fake"], "place")),
+        ("Files with demo code", parts_with(result, True), plural(counts["fake"], "finding")),
         (
-            "Parts that can break",
+            "Files with risks",
             parts_with(result, False),
             f"{plural(counts['security'], 'security risk')}, {plural(counts['ai'], 'AI risk')}",
         ),
@@ -93,7 +93,7 @@ def print_summary(result: ScanResult, paths: dict[str, Path]) -> None:
     print()
     print(
         f"  Keep {labels['keep']} · Rewrite {labels['rewrite']} · "
-        f"Throw away {labels['throwaway']} · Check {labels['check']}"
+        f"Replace demo code {labels['throwaway']} · Check {labels['check']}"
     )
     print(f"  App run   {app_line(result)}")
     print()

@@ -75,13 +75,15 @@ Answers stay in the tab. Download before you close or reload it. The original fi
 
 Start with **Check first**. It links up to three priority findings to the code and suggests how to check behavior. In longer lists, search by path or text and filter by priority.
 
-The file list groups suggested actions. Even a file under Keep can have problems.
+The demo shows 22 findings across six of 11 scanned files. Two files have both demo and risk findings. The priority counts add up to 22.
+
+The **File map** groups files by suggested action. Choose a row to see its files. Even a file under Keep can have problems.
 
 | Label | Suggested action |
 |---|---|
 | Keep | Check the behavior before reuse. The scan suggests no change. |
 | Rewrite | Rebuild the behavior. |
-| Throw away | Replace demo code. |
+| Replace demo code | Replace the simulated behavior and keep unrelated code. |
 | Check | Ask a person to inspect the file. |
 
 [Watch the file list](https://raw.githubusercontent.com/xmpuspus/vibexray/main/docs/media/parts.gif) · [Inspect sample data](https://raw.githubusercontent.com/xmpuspus/vibexray/main/docs/media/fake.gif) · [Filter risks](https://raw.githubusercontent.com/xmpuspus/vibexray/main/docs/media/risks.gif)

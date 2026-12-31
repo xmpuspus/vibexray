@@ -7,12 +7,17 @@ from collections import defaultdict
 from vibexray.model import CATEGORIES, Finding, ScanResult
 from vibexray.rules.base import hide
 
-LABEL_NAMES = {"keep": "Keep", "rewrite": "Rewrite", "throwaway": "Throw away", "check": "Check"}
+LABEL_NAMES = {
+    "keep": "Keep",
+    "rewrite": "Rewrite",
+    "throwaway": "Replace demo code",
+    "check": "Check",
+}
 LABEL_MEANING = {
     "keep": "No change suggested by these checks. Verify the behavior before relying on it.",
-    "rewrite": "The idea is real, but the code is not ready. Your engineer rebuilds it.",
-    "throwaway": "Demo only. It shows sample data or fakes an action. Remove it before launch.",
-    "check": "vibexray is not sure about these. A person must look at each one.",
+    "rewrite": "Review the cited behavior with your engineer and plan changes.",
+    "throwaway": "Replace the demo behavior. Check the rest of each file before removing code.",
+    "check": "Ask the owner to verify the behavior before deciding what to change.",
 }
 APP_STATES = {
     "ran": "The app ran.",
@@ -45,15 +50,16 @@ def headline(result: ScanResult) -> str:
     app = result.app_name
     if result.files_scanned == 0:
         return f"vibexray found no app code in {app}."
-    fake, risky = parts_with(result, True), parts_with(result, False)
-    if not fake and not risky:
+    if not result.findings:
         return f"No findings in this scan of {app}."
-    if not fake:
-        return f"{plural(risky, 'part')} of {app} can break. vibexray found no fake parts."
-    first = f"{plural(fake, 'part')} of {app} {'is' if fake == 1 else 'are'} fake."
-    if not risky:
-        return f"{first} No other risks surfaced in this scan."
-    return f"{first} {risky:,} can break."
+    return f"Review {plural(len(result.findings), 'finding')} in {app}"
+
+
+def file_summary(r: ScanResult) -> str:
+    affected = len({f.file for f in r.findings})
+    return (
+        f"vibexray flagged {affected:,} of {plural(r.files_scanned, 'file')} on {r.generated_at}."
+    )
 
 
 def chat_source(source: str) -> str:

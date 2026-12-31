@@ -15,6 +15,18 @@ The scanner reads supported text files up to 400,000 bytes. It skips dependency 
 
 Open **Check first** for up to three priority findings. Click a file and line to open the supporting code. On a phone, tap **More** to see all sections. Search and priority filters affect the visible cards. The download keeps every finding.
 
+Press Tab to reach the skip link. Press Enter to jump to the decisions or first checks. Use **Back to sections** to return to the navigation. If you expand **More** with the keyboard, the next Tab reaches the first new link.
+
+## Read the counts
+
+The headline counts findings. The line below counts distinct files across all groups. Each finding has one priority. A file can have many findings.
+
+The demo has 22 findings in six of 11 scanned files. Four files have demo findings and four have risk findings. Two files appear in both groups.
+
+The file map covers app code and other files with findings. This gives nine mapped files in the demo. Each file appears once, under the strongest suggested action. The bar track shows all nine. Choose a label to jump to its file list.
+
+**Replace demo code** keeps the JSON label `throwaway`. Check the cited lines before you replace anything. Other code in the same file can still work.
+
 ## Add a review
 
 Claude Code and Codex can write a review using the [skill checklist and entry format](../skills/vibexray/SKILL.md). To import one that you already have, run the following command.
@@ -31,7 +43,7 @@ If the source changed, scan again and update the citations. If the scan predates
 
 Enter the answers in `report.html`. Leave a field empty to keep that question open. Choose **Download handoff** before closing the tab. The file includes the decisions, original questions, citations, setup details, findings and checks. The report uses neither network requests nor browser storage to save answers.
 
-The browser stops the download if an answer matches a recognized key or password pattern. Remove the value before trying again. Review private data manually. If the browser blocks downloads or disables JavaScript, edit a copy of `handoff.md` instead.
+The report marks the answer and stops the download if it recognizes a key or password pattern. Remove the value before trying again. Check your downloads folder for the file. If the browser blocks downloads or disables JavaScript, edit a copy of `handoff.md` instead.
 
 ## Check the changes
 

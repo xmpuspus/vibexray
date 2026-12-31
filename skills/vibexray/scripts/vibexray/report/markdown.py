@@ -63,19 +63,20 @@ def _where(file: str, line: int | None) -> str:
 
 
 def _summary(r: ScanResult) -> list[str]:
-    c, lbl = r.counts(), r.label_counts()
+    counts = r.counts()
     stack = ", ".join(r.stack) if r.stack else "not detected"
-    run = app_line(r)
-    text = (
-        f"vibexray {r.version} scanned `{r.app_name}` on {r.generated_at}. "
-        f"It read {plural(r.files_scanned, 'file')}. Stack: {stack}. "
-        f"It found {plural(len(r.findings), 'finding')}: {c['fake']} fake, "
-        f"{c['security']} security, {c['ai']} AI. "
-        f"Parts: keep {lbl['keep']}, rewrite {lbl['rewrite']}, "
-        f"throw away {lbl['throwaway']}, check {lbl['check']}. "
-        f"App run: {run} PM questions at scan time: {len(r.questions)}."
-    )
-    return [hide_secrets(text), "", scope(r), "", *[f"- {row}" for row in coverage(r)], ""]
+    return [
+        f"vibexray {r.version} · {r.generated_at} · {scope(r)}",
+        "",
+        f"- {plural(len(r.findings), 'finding')} across {plural(len({f.file for f in r.findings}), 'file')} "
+        f"out of {r.files_scanned:,} scanned. {counts['fake']} demo, {counts['security']} security, "
+        f"{counts['ai']} AI.",
+        f"- {plural(len(r.questions), 'question')} for the PM at scan time.",
+        f"- Project tools · {hide_secrets(stack)}.",
+        f"- {hide_secrets(app_line(r))}",
+        *[f"- {row}" for row in coverage(r)],
+        "",
+    ]
 
 
 def _start(r: ScanResult) -> list[str]:
@@ -104,7 +105,8 @@ def _parts(r: ScanResult) -> list[str]:
     out = [
         "## Parts map",
         "",
-        "A part is one file. The worst finding in a file decides its label.",
+        f"The map covers {len(r.parts):,} of {plural(r.files_scanned, 'file')} from the scan. "
+        "Each file appears once, under the strongest suggested action.",
         "",
     ]
     for lbl in LABELS:
@@ -184,7 +186,9 @@ def _app(r: ScanResult) -> list[str]:
     if run.url:
         out.append(f"- URL: {_code(run.url)}")
     if run.missing_env:
-        out.append(f"- Missing settings: {', '.join(_code(v) for v in run.missing_env)}")
+        out.append(
+            f"- Settings in the source files · {', '.join(_code(v) for v in run.missing_env)}"
+        )
     if run.command or run.url or run.missing_env:
         out.append("")
     if run.state == "ran" and not run.pages:
@@ -227,13 +231,11 @@ def _chat(r: ScanResult) -> list[str]:
 
 
 AGENT_STEPS = [
-    "Do not trust the Throw away parts. They show sample data or fake an action. "
-    "Do not build on them.",
-    "Fix the Rewrite parts first. Start with high severity findings.",
-    "Verify Keep parts in the main user journey. A silent rule can miss a problem.",
-    "Treat Check parts as unknown until a person reads them.",
+    "Start with high priority findings. Read the cited lines before making changes.",
+    "Replace demo behavior and preserve unrelated code in the same file.",
+    "For Rewrite files, agree on the expected behavior and add a test.",
+    "Verify Keep files in the main workflow. Ask the owner about files marked Check.",
     "Ask the PM the open questions before you build. Do not guess the answers.",
-    "Each finding names a file and a line. Read the code there before you change it.",
 ]
 
 

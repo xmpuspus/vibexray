@@ -89,8 +89,8 @@ def _prompt_rule(f: Finding) -> Question:
     quote = re.sub(r"^[\s\-*#>/]+", "", f.snippet).strip(" `'\";,.")
     quote = _clip(quote, 10)
     return Question(
-        text=f"Your bot's prompt says '{quote}'. The code does not enforce it. Should the code enforce it?",
-        why="A rule that lives only in the prompt can be talked around. Code is the only place it always holds.",
+        text=f"Your bot's prompt says '{quote}'. Should the app enforce this rule in code?",
+        why="Check what happens if the model ignores the instruction.",
         source="finding",
         file=f.file,
         line=f.line,
@@ -123,16 +123,22 @@ def _web_address(path: str) -> str | None:
     return "/" + "/".join(s for s in segs if not (s.startswith("(") and s.endswith(")")))
 
 
-def _auth_target(f: Finding) -> str:
+def _auth_target(f: Finding) -> str | None:
     route = _ROUTE.search(f.snippet)
-    return route.group(1) if route else _web_address(f.file) or f.file
+    return route.group(1) if route else _web_address(f.file)
 
 
 def _auth(gaps: list[Finding]) -> Question:
-    places = list(dict.fromkeys(_auth_target(f) for f in gaps))
-    if len(places) == 1:
+    targets = [_auth_target(f) for f in gaps]
+    places = list(dict.fromkeys(place for place in targets if place))
+    if None in targets:
+        text = "Who should have access to the actions in this code?"
+        if places:
+            text = f"Who can use {places[0]} and the other actions flagged here?"
+        why = "Check where the app verifies the user's identity and permissions."
+    elif len(places) == 1:
         text = f"Who may open {places[0]}?"
-        why = "Nothing in the code checks who is asking, so anyone who finds it can use it."
+        why = "Check where the app verifies the user's identity and permissions."
     else:
         rest = (
             f"and {places[1]}"
@@ -141,11 +147,10 @@ def _auth(gaps: list[Finding]) -> Question:
         )
         sep = " " if len(places) == 2 else ", "
         text = f"Who may open {places[0]}{sep}{rest}?"
-        why = (
-            f"Nothing in the code checks who is asking at {len(places)} places, "
-            "so anyone who finds them can use them."
-        )
-    return Question(text=text, why=why, source="finding", file=gaps[0].file, line=gaps[0].line)
+        why = f"Check who can use these {len(places)} places and how the app enforces that choice."
+    # A grouped question can mention a route from a later finding.
+    cited = gaps[targets.index(places[0])] if places else gaps[0]
+    return Question(text=text, why=why, source="finding", file=cited.file, line=cited.line)
 
 
 def _human_review(f: Finding) -> Question:

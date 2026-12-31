@@ -2,6 +2,27 @@
 
 All notable changes to this project are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project follows [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-31
+
+### Changed
+
+- Scans now start with local file checks. Add `--run` for a trusted app or `--history` for build prompts.
+- Run a fresh scan before importing a review from 0.1.x. Imports now check the source snapshot.
+- The handoff puts the first checks and PM decisions before the full file list.
+
+### Added
+
+- Answer questions in the offline report and download a Markdown handoff with open items and decisions.
+- Search findings, filter by priority and open the cited lines from a question.
+- Use `vibexray compare` to track findings across scans and set an optional threshold for new findings.
+- Inspect skipped entries, review counts, nested manifests, scripts and test tools.
+- Check bundled business records and simulated AI providers with two new rules.
+
+### Fixed
+
+- Repeated scans skip earlier report folders. Production files such as `specialties.ts` now appear in the file list.
+- The Markdown handoff keeps checked quotes and line ranges. Matching screenshots keep distinct errors and status codes.
+
 ## [0.1.1] - 2026-10-05
 
 ### Changed
@@ -24,5 +45,6 @@ First release.
 - The Agent Skill in `skills/vibexray/`, with a bundled copy of the package and a launcher.
 - Plugin manifests for Claude Code and Codex.
 
+[0.2.0]: https://github.com/xmpuspus/vibexray/releases/tag/v0.2.0
 [0.1.1]: https://github.com/xmpuspus/vibexray/releases/tag/v0.1.1
 [0.1.0]: https://github.com/xmpuspus/vibexray/releases/tag/v0.1.0

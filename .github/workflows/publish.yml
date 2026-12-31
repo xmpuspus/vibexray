@@ -28,6 +28,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: dist
@@ -40,15 +41,7 @@ jobs:
           python -m venv /tmp/smoke-venv
           /tmp/smoke-venv/bin/pip install dist/*.whl
       - name: Run every command
-        run: |
-          mkdir -p /tmp/tiny-app
-          printf 'print("hello")\n' > /tmp/tiny-app/app.py
-          /tmp/smoke-venv/bin/vibexray --version
-          /tmp/smoke-venv/bin/vibexray rules
-          /tmp/smoke-venv/bin/vibexray scan /tmp/tiny-app --out /tmp/tiny-out --no-run --no-history
-          test -f /tmp/tiny-out/report.html
-          test -f /tmp/tiny-out/handoff.md
-          test -f /tmp/tiny-out/vibexray.json
+        run: python scripts/smoke_release.py /tmp/smoke-venv/bin/vibexray "${GITHUB_REF_NAME#v}"
 
   # Trusted publishing needs a PyPI publisher for this repo, workflow, and the pypi
   # environment. Set the repo variable PYPI_TRUSTED_PUBLISHER to true after you add it.

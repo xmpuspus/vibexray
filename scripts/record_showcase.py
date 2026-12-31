@@ -20,7 +20,7 @@ from pathlib import Path
 
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from record_report import settle
+from record_report import interact, settle
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "docs" / "media" / "showcase.gif"
@@ -34,12 +34,12 @@ APP = (SIZE, SIZE - BAND)
 # Report section -> the caption above it. Each caption says what the section shows.
 STORY = [
     ("top", "One scan of an AI-built prototype.", "What is real, and what is fake."),
-    ("decisions", "The decisions the PM must make,", "each with its file and line."),
-    ("parts", "A label for every file.", "Keep, rewrite, throw away, or check."),
-    ("fake", "What is fake:", "sample data and actions that do nothing."),
-    ("risks", "What can break:", "open pages, open data, AI with no limits."),
-    ("app", "It starts the app in a copy", "and opens every page."),
-    ("chat", "It reads your build chat,", "so the rules you typed get checked."),
+    ("decisions", "Answer the PM questions.", "Download the handoff with decisions."),
+    ("first", "Start with three checks.", "Follow each link to the code."),
+    ("parts", "Review the file list.", "Keep, rewrite, throw away, or check."),
+    ("fake", "Find sample records", "and actions that only look finished."),
+    ("risks", "Filter findings by priority.", "Inspect the cited lines."),
+    ("setup", "See which tools and scripts", "the project declares."),
     ("engineer", "The engineer gets handoff.md,", "with every file, line, and fix."),
 ]
 INTRO_SECONDS = 3.0
@@ -154,6 +154,7 @@ def capture(page, cdp, sid: str) -> tuple[list[tuple[float, bytes]], float]:
 
     cdp.on("Page.screencastFrame", on_frame)
     cdp.send("Page.startScreencast", {"format": "png", "everyNthFrame": 1})
+    interact(page, sid)
     page.wait_for_timeout(2200)
     for _ in range(2 if sid != "top" else 0):
         rest = page.evaluate(

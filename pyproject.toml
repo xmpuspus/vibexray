@@ -50,7 +50,7 @@ path = "src/vibexray/__init__.py"
 packages = ["src/vibexray"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["docs/*.gif", "docs/*.mp4", "tmp", ".cache"]
+exclude = ["docs/**/*.gif", "docs/**/*.mp4", "tmp", ".cache"]
 
 [tool.ruff]
 line-length = 100

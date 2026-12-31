@@ -25,14 +25,28 @@ SIZE = {"width": 1280, "height": 800}
 # Section id and seconds to stay on it.
 STOPS = [
     ("top", 3.5),
-    ("decisions", 4.0),
+    ("decisions", 2.0),
+    ("first", 3.0),
     ("parts", 3.0),
     ("fake", 3.0),
     ("risks", 3.5),
-    ("app", 3.5),
-    ("chat", 2.5),
-    ("engineer", 3.0),
+    ("setup", 3.0),
 ]
+
+
+def interact(page, sid: str) -> None:
+    if sid == "decisions":
+        field = page.locator(".q textarea").first
+        field.press_sequentially("Yes. Support staff must approve callbacks.", delay=45)
+        page.wait_for_timeout(650)
+        with page.expect_download() as saved:
+            page.locator("#download").click()
+        if saved.value.failure():
+            raise RuntimeError("Handoff download failed")
+    if sid in ("fake", "risks") and page.locator(f"#{sid} select").count():
+        page.locator(f"#{sid} select").select_option("high")
+        page.wait_for_timeout(600)
+        page.locator(f"#{sid} .card:visible summary").first.click()
 
 
 def settle(page) -> None:
@@ -52,6 +66,7 @@ def walk_section(page, sid: str) -> None:
     page.wait_for_timeout(800)
     page.evaluate("id => document.getElementById(id).scrollIntoView({behavior: 'smooth'})", sid)
     settle(page)
+    interact(page, sid)
     page.wait_for_timeout(2500)
     for _ in range(4):
         rest = page.evaluate(
@@ -75,9 +90,11 @@ def record(report: Path, work: Path, section: str | None = None) -> Path:
         if section:
             if not page.locator(f"#{section}").count():
                 raise SystemExit(f"{report} has no #{section} section")
+            if section == "app" and not page.locator("#app img").count():
+                raise SystemExit("The app recording requires a scan with page screenshots.")
             # A feature GIF opens just above its own section, so the jump from the top stays out.
             page.evaluate("id => document.getElementById(id).scrollIntoView()", section)
-            page.evaluate("window.scrollBy(0, -280)")
+            page.evaluate("window.scrollBy(0, -80)")
             settle(page)
         cdp = page.context.new_cdp_session(page)
 
@@ -97,6 +114,7 @@ def record(report: Path, work: Path, section: str | None = None) -> Path:
             else:
                 continue
             settle(page)
+            interact(page, sid)
             page.wait_for_timeout(int(seconds * 1000))
         if section:
             walk_section(page, section)
@@ -128,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("gif", type=Path, help="Output GIF path")
     parser.add_argument(
         "--section",
-        choices=[sid for sid, _ in STOPS if sid != "top"],
+        choices=[sid for sid, _ in STOPS if sid != "top"] + ["app", "chat", "engineer"],
         help="Record one section only, for a feature GIF",
     )
     args = parser.parse_args(argv)

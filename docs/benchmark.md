@@ -38,7 +38,8 @@ The labels miss some real problems, so this number is a floor. A third line can 
 
 ## Tuning uses the dev split, and the sealed split runs once
 
-- `split.json` names the splits. Rules and the skill change only in response to `dev` results.
+- `split.json` lists the splits. The `tune` split includes `dev` and the 19 projects from the completed `sealed_1` test.
+- Use `uv run python scripts/score_rules.py tune` for development comparisons. See the [0.2.0 tuning data](comparison.md).
 - The `sealed` split follows [SELECTION.md](../tests/corpus/SELECTION.md). It runs once, at one commit, and its result goes out as it comes.
 - The matching above never changes to raise a number.
 

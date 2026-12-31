@@ -12,9 +12,14 @@ from vibexray.report.common import (
     app_line,
     by_group,
     chat_source,
+    coverage,
     found_by,
     hide_secrets,
+    manifest_detail,
     plural,
+    priorities,
+    scope,
+    verify_step,
 )
 
 GROUP_TITLES = {"fake": "Fake", "security": "Security", "ai": "AI"}
@@ -68,9 +73,31 @@ def _summary(r: ScanResult) -> list[str]:
         f"{c['security']} security, {c['ai']} AI. "
         f"Parts: keep {lbl['keep']}, rewrite {lbl['rewrite']}, "
         f"throw away {lbl['throwaway']}, check {lbl['check']}. "
-        f"App run: {run} Open questions for the PM: {len(r.questions)}."
+        f"App run: {run} PM questions at scan time: {len(r.questions)}."
     )
-    return [hide_secrets(text), ""]
+    return [hide_secrets(text), "", scope(r), "", *[f"- {row}" for row in coverage(r)], ""]
+
+
+def _start(r: ScanResult) -> list[str]:
+    out = ["## Check first", ""]
+    for f in priorities(r):
+        out += [
+            f"- **{f.severity.capitalize()}** {_where(f.file, f.line)}. {hide_secrets(f.pm_text)}",
+            f"  {verify_step(f)}",
+        ]
+    if not r.findings:
+        out += ["No findings to rank. Confirm the main workflow with a real record."]
+    return out + [""]
+
+
+def _inventory(r: ScanResult) -> list[str]:
+    out = ["## Project setup", ""]
+    if not r.inventory:
+        return out + ["No supported package manifests found in the scanned files.", ""]
+    out += ["These manifests describe the project. Check each script before running it.", ""]
+    for item in r.inventory:
+        out.append(f"- {_where(item['file'], item['line'])} · {manifest_detail(item)}")
+    return out + [""]
 
 
 def _parts(r: ScanResult) -> list[str]:
@@ -95,6 +122,8 @@ def _parts(r: ScanResult) -> list[str]:
 
 def _finding(f: Finding) -> list[str]:
     out = [f"#### `{f.rule_id}` at {_where(f.file, f.line)}", ""]
+    if f.end_line and f.end_line != f.line:
+        out.append(f"- Lines {f.line} to {f.end_line}.")
     if f.related_file:
         out.append(f"- Related: {_where(f.related_file, f.related_line)}")
     out += [
@@ -108,6 +137,8 @@ def _finding(f: Finding) -> list[str]:
     ]
     if f.related_snippet and f.related_file:
         out += ["Related code:", "", *_block(f.related_snippet, f.related_file), ""]
+    if f.quote and f.quote not in f.snippet:
+        out += ["Checked quote", "", *_block(f.quote, f.file), ""]
     return out
 
 
@@ -199,17 +230,22 @@ AGENT_STEPS = [
     "Do not trust the Throw away parts. They show sample data or fake an action. "
     "Do not build on them.",
     "Fix the Rewrite parts first. Start with high severity findings.",
-    "Keep the Keep parts. Change them only when a fix needs it.",
+    "Verify Keep parts in the main user journey. A silent rule can miss a problem.",
     "Treat Check parts as unknown until a person reads them.",
     "Ask the PM the open questions before you build. Do not guess the answers.",
     "Each finding names a file and a line. Read the code there before you change it.",
 ]
 
 
-def render_markdown(result: ScanResult) -> str:
-    r = result
-    lines = [f"# Handoff: {r.app_name}", "", *_summary(r)]
-    lines += _parts(r) + _findings(r) + _rejected(r) + _app(r) + _questions(r) + _chat(r)
+def handoff_sections(r: ScanResult) -> tuple[str, str]:
+    """Share the exact Markdown around the editable PM decisions with the offline report."""
+    before = [f"# Handoff: {hide_secrets(r.app_name)}", "", *_summary(r), *_start(r)]
+    lines = _inventory(r) + _findings(r) + _rejected(r) + _app(r) + _parts(r) + _chat(r)
     lines += ["## Instructions for a coding agent", ""]
     lines += [f"{i}. {step}" for i, step in enumerate(AGENT_STEPS, start=1)]
-    return "\n".join(lines) + "\n"
+    return "\n".join(before) + "\n", "\n".join(lines) + "\n"
+
+
+def render_markdown(result: ScanResult) -> str:
+    before, after = handoff_sections(result)
+    return before + "\n".join(_questions(result)) + "\n" + after

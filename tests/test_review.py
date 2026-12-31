@@ -87,6 +87,31 @@ def test_missing_file_is_dropped(scanned):
     assert "not found" in result.dropped[0].reason
 
 
+def test_citations_must_come_from_the_scanned_files(tmp_path, cli):
+    import shutil
+
+    root = tmp_path / "support-bot"
+    shutil.copytree(REPO_COPY, root)
+    shutil.copytree(REPO_COPY, root / "build")
+    out = root / "report"
+    assert cli("scan", str(root), "--out", str(out)).returncode == 0
+    entry = ENTRIES[PLAIN]
+    excluded = "build/" + entry["file"]
+    entries = [dict(entry, file=excluded), dict(entry, related_file=excluded)]
+    result = apply_review(out, write_review(out, entries))
+    assert len(result.dropped) == len(result.kept) == 1
+    assert result.kept[0].related_file is None
+
+
+def test_drop_diagnostics_do_not_echo_private_values(scanned, cli):
+    key = "sk-" + "A1b2C3d4" * 4
+    write_review(scanned, [dict(ENTRIES[PLAIN], file=key, line=key)])
+    result = cli("review", str(scanned))
+    assert result.returncode == 0
+    assert "Dropped 1" in result.stdout
+    assert key not in result.stdout + (scanned / "review-result.json").read_text()
+
+
 def test_path_outside_the_repo_is_dropped(scanned):
     entry = dict(ENTRIES[PLAIN], file="../../etc/hosts")
     result = apply_review(scanned, write_review(scanned, [entry]))
@@ -183,6 +208,37 @@ def test_running_review_twice_does_not_double_findings(scanned):
     data = json.loads((scanned / "vibexray.json").read_text())
     review = [f for f in data["findings"] if f["source"] == "review"]
     assert len(review) == len(first.kept)
+
+
+def test_changed_source_blocks_merge_and_leaves_report_untouched(cli, tmp_path):
+    import shutil
+
+    root = tmp_path / "support-bot"
+    shutil.copytree(REPO_COPY, root)
+    out = root / "report"
+    assert cli("scan", str(root), "--out", str(out)).returncode == 0
+    review = write_review(out, [ENTRIES[PLAIN]])
+    assert cli("review", str(out)).returncode == 0
+    before = {p: p.read_bytes() for p in out.iterdir()}
+    (root / "src/data.ts").unlink()
+    blocked = cli("review", str(out), "--input", str(review))
+    assert blocked.returncode == 2
+    assert "source changed" in blocked.stderr
+    assert before == {p: p.read_bytes() for p in out.iterdir()}
+
+
+def test_import_status_distinguishes_empty_and_rejected_input(scanned):
+    for entries in ([], [dict(ENTRIES[PLAIN], end_line=0)], [dict(ENTRIES[PLAIN], category=[])]):
+        apply_review(scanned, write_review(scanned, entries))
+        data = json.loads((scanned / "vibexray.json").read_text())
+        summary = data["review_summary"]
+        assert summary["kept"] == 0
+        assert summary["total"] == summary["dropped"] == len(entries)
+        assert data["inventory"][0]["file"] == "package.json"
+        for path in ("report.html", "handoff.md"):
+            doc = (scanned / path).read_text()
+            assert "Rules + imported review" in doc
+            assert f"dropped {len(entries)}" in doc
 
 
 def test_reports_show_the_review_finding_and_its_source(scanned):

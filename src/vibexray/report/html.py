@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import mimetypes
 import re
 from html import escape
@@ -17,12 +18,19 @@ from vibexray.report.common import (
     by_group,
     cards,
     chat_source,
+    coverage,
     found_by,
     headline,
     hide_secrets,
+    manifest_detail,
     parts_with,
     plural,
+    priorities,
+    scope,
+    verify_step,
 )
+from vibexray.report.markdown import handoff_sections
+from vibexray.rules import base
 
 EMPTY_FINDINGS = "No fake parts found"
 EMPTY_RUN = "The app did not run"
@@ -94,16 +102,13 @@ def _hero(r: ScanResult) -> str:
     else:
         lede = (
             f"vibexray read {plural(r.files_scanned, 'file')} of {e(r.app_name)} on "
-            f"{e(r.generated_at)} and flagged {plural(len(r.findings), 'place')} to fix."
+            f"{e(r.generated_at)} and flagged {plural(len(r.findings), 'place')} to review."
         )
         if r.stack:
             lede += f" The app uses {e(', '.join(r.stack))}."
-        step = "Send <code>handoff.md</code> to your engineer. vibexray has no questions for you."
+        step = "Check the main workflow with your engineer before relying on unflagged code."
         if n_q:
-            step = (
-                f"Answer the {plural(n_q, 'question')} below. "
-                "Then send <code>handoff.md</code> to your engineer."
-            )
+            step = 'Answer the <a href="#decisions">questions below</a> and download the handoff.'
 
     def stat(n: int, label: str, detail: str, risk: bool) -> str:
         cls = "zero" if n == 0 else "risk" if risk else ""
@@ -137,18 +142,86 @@ def _hero(r: ScanResult) -> str:
         f'<li><a href="#{sid}">{name}</a></li>'
         for sid, name in (
             ("decisions", "Decisions"),
+            ("first", "Check first"),
             ("parts", "Real and fake"),
             ("fake", "What is fake"),
             ("risks", "What can break"),
             ("app", "What the app does"),
+            ("setup", "Project setup"),
             ("chat", "Build chat"),
             ("engineer", "For your engineer"),
         )
     )
+    limits = "".join(f"<li>{e(row)}</li>" for row in coverage(r))
     return (
         f'<div class="hero"><h1>{_h1(r)}</h1><p class="lede">{lede}</p>'
+        f'<details class="scope"><summary>{e(scope(r))}</summary><ul>{limits}</ul></details>'
         f'<div class="stats">{stats}</div>'
-        f'<p class="next">{step}</p><ul class="toc">{toc}</ul></div>'
+        f'<p class="next">{step}</p><nav aria-label="Report sections"><ul class="toc">{toc}</ul></nav></div>'
+    )
+
+
+def _download_data(r: ScanResult) -> str:
+    # Keep source text out of executable JS. Use the same checks for pasted answers as the scanner.
+    patterns = [
+        base.SECRET_VALUE,
+        base.URL_PASSWORD,
+        base.ENV_ASSIGN,
+        base.NAMED_LITERAL,
+        base.SIGNING_LITERAL,
+        base.FALLBACK_LITERAL,
+    ]
+    payload = {
+        "sections": handoff_sections(r),
+        "sensitive": [p.pattern for p in patterns] + [r"-----BEGIN [A-Z ]*PRIVATE KEY-----"],
+    }
+    encoded = base64.b64encode(json.dumps(payload).encode()).decode()
+    return f'<script type="application/octet-stream" id="handoff-data">{encoded}</script>'
+
+
+def _anchor(f: Finding) -> str:
+    key = json.dumps([f.file, f.line, f.rule_id, f.category])
+    return "source-" + hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def _first(r: ScanResult) -> str:
+    rows = "".join(
+        f'<li><a href="#{_anchor(f)}"><code>{_where(f.file, f.line)}</code></a>'
+        f"<strong>{e(f.pm_text)}</strong><span>{e(verify_step(f))}</span></li>"
+        for f in priorities(r)
+    )
+    body = (
+        f'<ol class="priorities">{rows}</ol>'
+        if rows
+        else (
+            '<p class="empty">No findings to rank. Walk through the main task and confirm the result.</p>'
+        )
+    )
+    return _section(
+        "first",
+        "Check first",
+        body,
+        "Start with the highest priority findings. Select a location to see its evidence."
+        if rows
+        else "",
+    )
+
+
+def _setup(r: ScanResult) -> str:
+    rows = [
+        f"<li><code>{_where(item['file'], item['line'])}</code>"
+        f'<span class="why">{e(manifest_detail(item))}</span></li>'
+        for item in r.inventory
+    ]
+    body = (
+        _more(rows, SHOWN)
+        or '<p class="empty">No supported package manifests found in the scanned files.</p>'
+    )
+    return _section(
+        "setup",
+        "Project setup",
+        body,
+        "These files list dependencies and scripts. A test tool in a manifest does not mean tests passed.",
     )
 
 
@@ -163,13 +236,25 @@ def _decisions(r: ScanResult) -> str:
     items = []
     for i, q in enumerate(r.questions, start=1):
         src = f"From <code>{_where(q.file, q.line)}</code>" if q.file else "From your build chat"
+        finding = next((f for f in r.findings if (f.file, f.line) == (q.file, q.line)), None)
+        if finding:
+            src = f'<a href="#{_anchor(finding)}">{src}</a>'
         items.append(
-            f'<li class="q"><span class="qn">{i}</span><div><p class="qt">{e(q.text)}</p>'
-            f'<p class="qw">{e(q.why)} <span class="qf">{src}.</span></p></div></li>'
+            f'<li class="q"><span class="qn">{i}</span><div><label class="qt" for="answer-{i}">{e(q.text)}</label>'
+            f'<p class="qw" id="why-{i}">{e(q.why)} <span class="qf">{src}.</span></p>'
+            f'<textarea id="answer-{i}" aria-describedby="why-{i}" rows="2" maxlength="4000" '
+            'placeholder="Your decision or leave open" autocomplete="off"></textarea>'
+            '<p class="print-answer"></p></div></li>'
         )
     n = len(r.questions)
     title = f"You have {plural(n, 'decision')} to make"
-    return _section("decisions", title, f'<ol class="qs">{"".join(items)}</ol>')
+    controls = (
+        '<div class="answer-tools"><button type="button" id="download">Download handoff</button>'
+        f'<span id="progress" role="status">0 of {n} answered</span></div>'
+        '<p class="hint">Answers stay in this tab until you download. Leave out private information.</p>'
+        "<noscript>Enable JavaScript to download answers or edit handoff.md directly.</noscript>"
+    )
+    return _section("decisions", title, controls + f'<ol class="qs">{"".join(items)}</ol>')
 
 
 def _parts(r: ScanResult) -> str:
@@ -184,9 +269,9 @@ def _parts(r: ScanResult) -> str:
     total = len(r.parts)
     other = total - labels["keep"]
     if other:
-        title = f"Keep {labels['keep']:,} parts. Rewrite, remove, or check the other {other:,}."
+        title = f"Review {other:,} of {plural(total, 'part')} for possible changes"
     else:
-        title = f"Keep all {plural(total, 'part')}. vibexray found nothing to rewrite or remove."
+        title = f"No changes flagged across {plural(total, 'part')}"
     sub = (
         "A part is one file of app code. Each part gets one label. The worst finding in it decides."
     )
@@ -230,10 +315,15 @@ def _location(f: Finding, show_fix: bool) -> str:
             rel += f"<pre><code>{e(f.related_snippet)}</code></pre>"
     own = f'<p class="own"><b>Fix:</b> {e(f.engineer_text)}</p>' if show_fix else ""
     return (
-        f"<li><details><summary><code>{_where(f.file, f.line)}</code>"
+        f'<li><details id="{_anchor(f)}"><summary><code>{_where(f.file, f.line)}</code>'
         f'<span class="show"><span class="op">Show code</span><span class="cl">Hide code</span>'
         "</span></summary>"
-        f"<pre><code>{e(f.snippet)}</code></pre>{rel}{own}</details></li>"
+        + (
+            f'<p class="rel">Lines {f.line} to {f.end_line}</p>'
+            if f.end_line and f.end_line != f.line
+            else ""
+        )
+        + f"<pre><code>{e(f.quote or f.snippet)}</code></pre>{rel}{own}</details></li>"
     )
 
 
@@ -308,7 +398,7 @@ def _risks(r: ScanResult) -> str:
             "A security risk lets the wrong person in. An AI risk lets the bot do the wrong thing."
         )
     else:
-        title = "Nothing found that can break"
+        title = "No risks flagged in this scan"
         sub = _checked(r, "vibexray found no security or AI risk in the code it read.")
     return _section("risks", title, "".join(blocks), sub)
 
@@ -353,7 +443,7 @@ def _page(group: list[Page], base: Path | None) -> str:
 
 def _same_screens(pages: list[Page], base: Path | None) -> list[list[Page]]:
     """Group pages whose screenshots are the same bytes, such as many pages that show a login."""
-    groups: dict[str, list[Page]] = {}
+    groups: dict[tuple, list[Page]] = {}
     for p in pages:
         file = Path(p.screenshot) if p.screenshot else None
         if file is not None and not file.is_absolute() and base is not None:
@@ -361,7 +451,9 @@ def _same_screens(pages: list[Page], base: Path | None) -> list[list[Page]]:
         key = p.path
         if file is not None and file.is_file():
             key = hashlib.sha1(file.read_bytes()).hexdigest() + (p.title or "")
-        groups.setdefault(key, []).append(p)
+        groups.setdefault(
+            (key, p.status, tuple(p.buttons), tuple(p.inputs), tuple(p.console_errors)), []
+        ).append(p)
     return list(groups.values())
 
 
@@ -370,7 +462,7 @@ def _app(r: ScanResult, base: Path | None) -> str:
     if run.state == "ran":
         how = f" with <code>{e(run.command)}</code>" if run.command else ""
         at = f" at <code>{e(run.url)}</code>" if run.url else ""
-        sub = f"vibexray started the app{how}{at} and opened each page it found."
+        sub = f"vibexray started the app{how}{at}. It opened up to eight pages without clicking buttons or submitting forms."
         if not run.pages:
             body = '<p class="empty">The app ran, but vibexray found no pages to open.</p>'
             return _section("app", "The app ran with no pages to open", body, sub)
@@ -429,13 +521,17 @@ def _engineer(r: ScanResult) -> str:
             ("rewrite", "to rewrite first"),
             ("throwaway", "to remove before launch"),
             ("check", "for a person to check"),
-            ("keep", "to build on"),
+            ("keep", "without suggested changes"),
         )
     )
     body = (
-        '<p class="callout">Send <code>handoff.md</code> to your engineer. It sits in the same '
-        "folder as this report. It lists every file and line, how to fix each one, and your "
-        "open questions. A coding agent can read it too.</p>"
+        '<p class="callout">The original <code>handoff.md</code> lists the findings and open questions. '
+        + (
+            'Use <a href="#decisions">Download handoff</a> above to include your answers. '
+            if r.questions
+            else ""
+        )
+        + "Review the file before sharing it.</p>"
         f'<h3>What the handoff asks for</h3><ul class="todo">{todo}</ul>'
         '<p class="sub after">The file <code>vibexray.json</code> holds the same data for other tools. '
         "A scan reads code, so it cannot prove that the app is safe.</p>"
@@ -446,7 +542,15 @@ def _engineer(r: ScanResult) -> str:
 def render_html(result: ScanResult, base: Path | None = None) -> str:
     r = result
     sections = (
-        _decisions(r) + _parts(r) + _fake(r) + _risks(r) + _app(r, base) + _chat(r) + _engineer(r)
+        _decisions(r)
+        + _first(r)
+        + _parts(r)
+        + _fake(r)
+        + _risks(r)
+        + _app(r, base)
+        + _setup(r)
+        + _chat(r)
+        + _engineer(r)
     )
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -454,5 +558,5 @@ def render_html(result: ScanResult, base: Path | None = None) -> str:
         '<link rel="icon" href="data:,">'
         f"<title>vibexray: {e(r.app_name)}</title><style>{CSS}</style></head><body>"
         f'<main class="wrap">{_hero(r)}{sections}</main>'
-        f"<script>{JS}</script></body></html>\n"
+        f"{_download_data(r) if r.questions else ''}<script>{JS}</script></body></html>\n"
     )

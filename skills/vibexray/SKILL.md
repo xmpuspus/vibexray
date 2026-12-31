@@ -4,7 +4,7 @@ description: X-rays a prototype built with AI and writes a PM report, an enginee
 license: MIT
 compatibility: The scan needs Python 3.11 or newer and no network. The app run is optional. It needs Node, Playwright, and network access to install packages.
 metadata:
-  version: "0.1.1"
+  version: "0.2.0"
   repository: https://github.com/xmpuspus/vibexray
 ---
 
@@ -27,7 +27,7 @@ vibexray checks each review finding line by line. It keeps a finding only if the
 
    Run the scan in the foreground and wait until it ends. Never run it in the background. When it starts the app, it can take up to 10 minutes, so set the command timeout to 10 minutes.
 
-   Add `--no-run` only if the user says not to start the app. If the command exits with an error, show the error and stop. If the app did not start, for example because a sandbox blocked it, the scan is still valid. Go on to step 3.
+   Add `--run` only when the user asks to run a trusted app. Add `--history` only when the user asks to include local build prompts. Both steps default to off. If the command exits with an error, show the error and stop. A failed app start still leaves a valid static scan. Go on to step 3.
 3. Read `<folder>/vibexray-report/vibexray.json`. Its `parts` list names every source file of the app. Its `findings` list holds the rule findings.
 4. Check each rule finding. Open its file and line. If the code shows that the rule is wrong there, write a reject entry with the reason. Keep the rule findings that hold.
 5. Read every file in the `parts` list. Also read the env examples, and the data or knowledge-base files that the app loads. Skip vendored UI library files, such as `components/ui/*` from shadcn. If you use helper agents, run them in the foreground, and write `review.json` only after every helper returns. Then walk the checklist below one group at a time, over all the files:
@@ -45,8 +45,8 @@ vibexray checks each review finding line by line. It keeps a finding only if the
    ```
 
    The command prints the kept count, the dropped count, and the reason for each drop. If a drop comes from a wrong line or a wrong quote, fix that entry and run the step again. Do not add new findings to replace drops.
-9. Tell the PM the result in 3 short sentences. Then list the top 3 decisions.
-10. Offer to open `report.html`.
+9. Tell the PM which checks ran. List up to three decisions. Explain any review drops or missing observations.
+10. Show the PM how to answer in `report.html` and download the handoff before closing the tab. For a rescan, save to another folder and run `python3 scripts/run_vibexray.py compare <before> <after>`. Check scope warnings before comparing results.
 
 ## Review checklist
 
@@ -151,6 +151,6 @@ A reject entry removes one rule finding that the code shows to be wrong:
 
 ## Labels and output files
 
-- Labels: `keep` is real code to build on. `rewrite` works but needs a new build. `throwaway` is fake or a demo stub. `check` needs a person.
+- A `keep` file still needs review. Use `rewrite` for work to rebuild, `throwaway` for demo code and `check` for uncertain cases.
 - `report.html` is for the PM. `handoff.md` is for the engineer. `vibexray.json` holds every finding, with `source` set to `rule` or `review`.
 - `review-result.json` holds the kept count, and each dropped, skipped, or rejected entry with its reason.

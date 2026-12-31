@@ -9,7 +9,7 @@ from vibexray.rules.base import hide
 
 LABEL_NAMES = {"keep": "Keep", "rewrite": "Rewrite", "throwaway": "Throw away", "check": "Check"}
 LABEL_MEANING = {
-    "keep": "Real code. Your engineer can build on it.",
+    "keep": "No change suggested by these checks. Verify the behavior before relying on it.",
     "rewrite": "The idea is real, but the code is not ready. Your engineer rebuilds it.",
     "throwaway": "Demo only. It shows sample data or fakes an action. Remove it before launch.",
     "check": "vibexray is not sure about these. A person must look at each one.",
@@ -47,12 +47,12 @@ def headline(result: ScanResult) -> str:
         return f"vibexray found no app code in {app}."
     fake, risky = parts_with(result, True), parts_with(result, False)
     if not fake and not risky:
-        return f"vibexray found no fake parts and nothing that can break in {app}."
+        return f"No findings in this scan of {app}."
     if not fake:
         return f"{plural(risky, 'part')} of {app} can break. vibexray found no fake parts."
     first = f"{plural(fake, 'part')} of {app} {'is' if fake == 1 else 'are'} fake."
     if not risky:
-        return f"{first} vibexray found nothing that can break."
+        return f"{first} No other risks surfaced in this scan."
     return f"{first} {risky:,} can break."
 
 
@@ -73,11 +73,77 @@ def found_by(f: Finding) -> str:
     return "Found by AI review, line not checked"
 
 
+def scope(r: ScanResult) -> str:
+    review = "Rules only" if r.review_summary is None else "Rules + imported review"
+    run = r.app_run
+    app = {
+        "ran": plural(len(run.pages), "page") + " visited",
+        "could_not_boot": "App start failed",
+    }.get(run.state, "App skipped")
+    history = "Chat skipped" if r.history.note.startswith("Skipped") else "No chat found"
+    if r.history.prompts:
+        history = plural(len(r.history.prompts), "prompt")
+    return f"{review} · {app} · {history}"
+
+
+def coverage(r: ScanResult) -> list[str]:
+    rows = []
+    if r.source_digest:
+        rows.append(
+            f"Source snapshot {r.source_digest[:12]} covers the paths and text of {plural(r.files_scanned, 'file')}."
+        )
+    if (s := r.review_summary) is not None:
+        rows.append(
+            f"Review entries received {s['total']}, kept {s['kept']}, dropped {s['dropped']}, "
+            f"duplicates {s['duplicates']}, rule findings removed {s['rejected']}. "
+            "A matching quote confirms the citation. Check the conclusion yourself."
+        )
+    else:
+        rows.append("No AI review imported. Pattern rules miss problems that require context.")
+    if r.skipped:
+        counts = ", ".join(
+            f"{k.replace('_', ' ')} {n:,}" for k, n in sorted(r.skipped.items()) if n
+        )
+        if counts:
+            rows.append(
+                f"Skipped entries include {counts}. Counts exclude the contents of skipped folders."
+            )
+    rows.append("Check the main user journey and the saved result before release.")
+    return rows
+
+
+def manifest_detail(item: dict) -> str:
+    details = []
+    for field, label in (("stack", "Stack"), ("scripts", "Scripts"), ("tests", "Test tools")):
+        if item[field]:
+            details.append(f"{label} · {', '.join(item[field])}")
+    return " / ".join(details) or "No recognized framework, script or test tool."
+
+
+def priorities(r: ScanResult) -> list[Finding]:
+    return sorted(r.findings, key=lambda f: SEVERITY_RANK[f.severity])[:3]
+
+
+def verify_step(f: Finding) -> str:
+    if f.rule_id == "mock-model-provider":
+        return "Confirm which model runs outside the demo and check a real response."
+    return {
+        "mock_data": "Trace a real record to its source and check the empty state.",
+        "ai_fake_tool": "Compare the tool result with a known record in the source system.",
+        "fake_action": "Confirm the change persists after a reload and that a failed save shows an error.",
+        "hardcoded_config": "Confirm the intended value with the PM and test both sides of the boundary.",
+        "ai_no_human_review": "Confirm a cancelled request leaves the record unchanged.",
+    }.get(
+        f.category,
+        "Review the cited path with its owner and add a regression test for the expected behavior.",
+    )
+
+
 def cards(findings: list[Finding]) -> list[list[Finding]]:
     """One card per rule, message, and source, worst first, then the most places first."""
-    grouped: dict[tuple[str, str, str], list[Finding]] = defaultdict(list)
+    grouped: dict[tuple[str, ...], list[Finding]] = defaultdict(list)
     for f in findings:
-        grouped[(f.rule_id, f.pm_text, found_by(f))].append(f)
+        grouped[(f.rule_id, f.category, f.severity, f.pm_text, found_by(f))].append(f)
     return sorted(
         grouped.values(),
         key=lambda fs: (SEVERITY_RANK.get(fs[0].severity, 3), -len(fs), fs[0].pm_text),

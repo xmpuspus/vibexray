@@ -11,14 +11,17 @@ from pathlib import Path
 
 from vibexray import __version__
 from vibexray.apprun import run_app
+from vibexray.compare import register_compare
 from vibexray.history import read_history
+from vibexray.inventory import build_inventory
 from vibexray.model import ScanResult
 from vibexray.parts import build_parts, context_files
 from vibexray.questions import build_questions
 from vibexray.report import write_reports
-from vibexray.report.common import app_line, headline, parts_with, plural
+from vibexray.report.common import app_line, headline, parts_with, plural, scope
 from vibexray.review import ReviewError, apply_review
 from vibexray.rules import all_rules, run_rules
+from vibexray.snapshot import source_digest
 from vibexray.walker import collect_files, detect_stack
 
 
@@ -29,7 +32,12 @@ def _color(code: str, text: str) -> str:
 
 
 def scan(target: Path, out_dir: Path, run: bool, history_mode: str) -> ScanResult:
-    files = collect_files(target)
+    skipped: dict[str, int] = {}
+    files = collect_files(target, exclude=out_dir.resolve(), skipped=skipped)
+    inventory = build_inventory(files)
+    stack = detect_stack(target, files)
+    for manifest in inventory:
+        stack.extend(label for label in manifest["stack"] if label not in stack)
     findings = run_rules(files)
     app_run = run_app(target, out_dir, enabled=run)
     history = read_history(target, history_mode)
@@ -39,7 +47,10 @@ def scan(target: Path, out_dir: Path, run: bool, history_mode: str) -> ScanResul
         app_name=target.name,
         generated_at=datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
         files_scanned=len(files),
-        stack=detect_stack(target, files),
+        stack=stack,
+        source_digest=source_digest(files),
+        skipped=skipped,
+        inventory=inventory,
         findings=findings,
         parts=build_parts(files, findings),
         context_files=context_files(files),
@@ -47,6 +58,11 @@ def scan(target: Path, out_dir: Path, run: bool, history_mode: str) -> ScanResul
         history=history,
         questions=build_questions(findings, history),
     )
+
+
+def _display(path: Path) -> Path:
+    cwd = Path.cwd()
+    return path.relative_to(cwd) if path.is_relative_to(cwd) else path
 
 
 def print_summary(result: ScanResult, paths: dict[str, Path]) -> None:
@@ -65,6 +81,10 @@ def print_summary(result: ScanResult, paths: dict[str, Path]) -> None:
     )
     print(f"{_color('1', 'vibexray')} {__version__}  {result.app_name}")
     print(f"  {plural(result.files_scanned, 'file')} · {stack}")
+    print(
+        f"  {scope(result)} · {plural(len(result.inventory), 'manifest')} · {result.source_digest[:12]}"
+    )
+    print("  Pattern rules can miss problems. Check the main workflow.")
     print()
     print(f"  {_color('1', headline(result))}")
     print()
@@ -77,8 +97,8 @@ def print_summary(result: ScanResult, paths: dict[str, Path]) -> None:
     )
     print(f"  App run   {app_line(result)}")
     print()
-    print(f"  Report   {paths['html']}")
-    print(f"  Handoff  {paths['markdown']}")
+    print(f"  Report   {_display(paths['html'])}")
+    print(f"  Handoff  {_display(paths['markdown'])}")
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
@@ -87,8 +107,16 @@ def cmd_scan(args: argparse.Namespace) -> int:
         print(f"vibexray: {args.path} is not a folder.", file=sys.stderr)
         return 2
     out_dir = Path(args.out).expanduser().resolve() if args.out else Path.cwd() / "vibexray-report"
-    history_mode = "none" if args.no_history else "auto"
-    result = scan(target, out_dir, run=not args.no_run, history_mode=history_mode)
+    if target == out_dir:
+        print("vibexray: choose a separate report folder with --out.", file=sys.stderr)
+        return 2
+    result = scan(
+        target, out_dir, run=bool(args.run), history_mode="auto" if args.history else "none"
+    )
+    if args.run is None:
+        result.app_run.reason = "Use --run to start a trusted app in a temporary copy."
+    if args.history is None:
+        result.history.note = "Skipped by default. Use --history to include build prompts."
     paths = write_reports(result, out_dir)
     if args.json:
         print(paths["json"].read_text())
@@ -127,8 +155,8 @@ def cmd_review(args: argparse.Namespace) -> int:
             "  Drops are normal. vibexray keeps a finding only if its file, line, and quote match."
         )
     print()
-    print(f"  Report   {report_dir / 'report.html'}")
-    print(f"  Handoff  {report_dir / 'handoff.md'}")
+    print(f"  Report   {_display(report_dir / 'report.html')}")
+    print(f"  Handoff  {_display(report_dir / 'handoff.md')}")
     return 0
 
 
@@ -149,11 +177,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan = sub.add_parser("scan", help="Scan a prototype folder and write the report")
     p_scan.add_argument("path", help="Folder of the prototype")
     p_scan.add_argument("--out", help="Output folder (default: ./vibexray-report)")
-    p_scan.add_argument("--no-run", action="store_true", help="Do not start the app")
-    p_scan.add_argument("--no-history", action="store_true", help="Do not read the build chat")
+    app = p_scan.add_mutually_exclusive_group()
+    app.add_argument("--run", action="store_true", help="Install and run a trusted app in a copy")
+    app.add_argument(
+        "--no-run", dest="run", action="store_false", help="Skip app execution (default)"
+    )
+    history = p_scan.add_mutually_exclusive_group()
+    history.add_argument(
+        "--history", action="store_true", help="Include local build prompts for this folder"
+    )
+    history.add_argument(
+        "--no-history", dest="history", action="store_false", help="Skip build chat (default)"
+    )
     p_scan.add_argument("--open", action="store_true", help="Open the report in a browser")
     p_scan.add_argument("--json", action="store_true", help="Print the JSON result")
-    p_scan.set_defaults(func=cmd_scan)
+    p_scan.set_defaults(func=cmd_scan, run=None, history=None)
 
     p_review = sub.add_parser(
         "review", help="Check the host AI's review.json line by line and merge it"
@@ -164,9 +202,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_rules = sub.add_parser("rules", help="List every rule")
     p_rules.set_defaults(func=cmd_rules)
+    register_compare(sub)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except OSError as exc:
+        print(f"vibexray: {exc.strerror} ({exc.filename or 'report output'}).", file=sys.stderr)
+        return 2

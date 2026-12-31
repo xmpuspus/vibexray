@@ -132,3 +132,62 @@ def test_print_opens_every_code_box(browser, tmp_path, monkeypatch):
         assert seen["errors"] == []
     finally:
         page.close()
+
+
+def test_answer_download_preserves_evidence_and_open_items(browser, tmp_path, monkeypatch):
+    html = review_report(tmp_path, monkeypatch)
+    page, seen = open_report(browser, html, VIEWPORTS["phone"])
+    try:
+        fields = page.locator(".q textarea")
+        original = html.with_name("handoff.md").read_text()
+        assert fields.count() > 1
+        fields.first.fill("sk-" + "A1b2C3d4" * 4)
+        assert page.locator("#download").is_disabled()
+        assert "private" in page.locator("#progress").inner_text()
+        answer = "Require staff approval for returns.\n\n## Follow up with support."
+        fields.first.fill(answer)
+        assert page.locator("#progress").inner_text() == f"1 of {fields.count()} answered"
+        with page.expect_download() as downloaded:
+            page.locator("#download").click()
+        assert downloaded.value.suggested_filename == "handoff-with-decisions.md"
+        saved = tmp_path / downloaded.value.suggested_filename
+        downloaded.value.save_as(saved)
+        content = saved.read_text()
+        assert "### 1. Answered" in content and "### 2. Open" in content
+        assert "    ## Follow up with support." in content
+        assert "## Open questions for the PM" not in content
+        assert content.split("## Project setup")[1] == original.split("## Project setup")[1]
+        assert "Lines 80 to 87." in content
+        assert "await sleep(tracking_number.endsWith" in content
+        assert html.with_name("handoff.md").read_text() == original
+        assert page.locator(".qt").first.inner_text() in content
+        assert overflow(page) <= 0
+        assert seen == {"errors": [], "requests": [html.as_uri()]}
+    finally:
+        page.close()
+
+
+def test_filters_and_question_evidence(browser, tmp_path, monkeypatch):
+    html = review_report(tmp_path, monkeypatch)
+    page, seen = open_report(browser, html, VIEWPORTS["laptop"])
+    try:
+        page.locator("#risks input").fill("no matching report card")
+        assert page.locator("#risks .card:visible").count() == 0
+        assert "No matches" in page.locator("#risks output").inner_text()
+        link = page.locator(".qf a").first
+        target = page.locator(link.get_attribute("href"))
+        link.click()
+        target.locator("pre").first.wait_for()
+        assert target.evaluate("d => d.open")
+        target.locator("summary").click()
+        assert not target.evaluate("d => d.open")
+        link.click()
+        assert target.evaluate("d => d.open")
+        page.locator("#risks select").select_option("high")
+        assert page.locator("#risks .high.card:visible").count() > 0
+        assert page.locator("#risks .medium.card:visible").count() == 0
+        page.locator("#risks button").click()
+        assert page.locator("#risks .medium.card:visible").count() > 0
+        assert seen["errors"] == []
+    finally:
+        page.close()

@@ -163,7 +163,9 @@ def test_chat_rules_the_findings_do_not_cover_become_questions():
     assert "only paid customers" in joined
     for q in chat:
         assert q.text.startswith("In your build chat you asked: '")
-        assert q.text.endswith("vibexray found no code for it. Is it still in scope?")
+        assert q.text.endswith("Is it still in scope?")
+        assert "found no code" not in q.text
+        assert "No finding matched it" in q.why
 
 
 def test_chat_rule_already_covered_by_a_finding_is_not_repeated():

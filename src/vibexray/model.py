@@ -142,6 +142,10 @@ class ScanResult:
     history: History = field(default_factory=History)
     questions: list[Question] = field(default_factory=list)
     rejected: list[Rejection] = field(default_factory=list)
+    source_digest: str = ""
+    skipped: dict[str, int] = field(default_factory=dict)
+    inventory: list[dict] = field(default_factory=list)
+    review_summary: dict[str, int] | None = None
 
     def counts(self) -> dict[str, int]:
         out = dict.fromkeys(GROUPS, 0)

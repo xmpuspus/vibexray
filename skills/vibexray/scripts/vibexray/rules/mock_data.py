@@ -14,6 +14,7 @@ from vibexray.rules.util import (
     UI,
     code_only,
     custom_rule,
+    is_noise,
     is_script_or_seed,
     line_of,
     line_rule,
@@ -275,6 +276,89 @@ sample_records = custom_rule(
     (".ts", ".js"),
 )
 
+_RECORD_DIRECTORIES = {"data", "fixtures", "mock", "mocks", "sample", "samples", "seed"}
+_JSON_RECORD_KEYS = {
+    "accounts": {"account_id", "balance", "email", "owner"},
+    "appointments": {"appointment_id", "patient_id", "starts_at", "status"},
+    "customers": {"address", "customer_id", "email", "phone"},
+    "invoices": {"amount", "customer_id", "due_date", "total"},
+    "orders": {"customer_id", "items", "order_id", "total"},
+    "patients": {"date_of_birth", "first_name", "last_name", "patient_id"},
+    "products": {"price", "sku", "stock", "quantity"},
+    "tickets": {"customer_id", "priority", "status", "subject"},
+    "transactions": {"account_id", "amount", "currency", "transaction_id"},
+}
+
+
+def _bundled_records(rule: Rule, files: list[SourceFile]) -> Iterable[Finding]:
+    for f in files:
+        if f.suffix != ".json" or is_noise(f.path):
+            continue
+        *parent, name = f.path.lower().split("/")
+        collection = name.removesuffix(".json")
+        keys = _JSON_RECORD_KEYS.get(collection)
+        if keys is None or not _RECORD_DIRECTORIES.intersection(parent):
+            continue
+        try:
+            values = json.loads(f.text)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(values, dict):
+            values = values.get(collection)
+        if not isinstance(values, list):
+            continue
+        if sum(isinstance(row, dict) and len(keys.intersection(row)) >= 2 for row in values) < 3:
+            continue
+        # Show the opening bracket, never the contents of a business record.
+        for ln, text in enumerate(f.lines, 1):
+            if text.strip():
+                yield rule.finding(f, ln, text.lstrip()[0])
+                break
+
+
+bundled_records = custom_rule(
+    "bundled-business-records",
+    "mock_data",
+    "medium",
+    "check",
+    "A local JSON file holds business records.",
+    "Check whether the app serves these records. Keep sample data in a demo or load live records.",
+    _bundled_records,
+    (".json",),
+)
+
+_MODEL_DEFAULT = re.compile(
+    r"""\b(?:process\.env|import\.meta\.env)\.(?:AI|LLM|MODEL)_PROVIDER\s*"""
+    r"""(?:\|\||\?\?)\s*(['"])(?:mock|stub|fake)\1"""
+)
+_MOCK_MODEL_IMPORT = re.compile(
+    r"""\bimport\s*\{[^}]*\bMock(?:Language|Embedding)Model\w*\b[^}]*\}\s*from\s*(['"])ai/test\1"""
+)
+
+
+def _mock_model(rule: Rule, files: list[SourceFile]) -> Iterable[Finding]:
+    for f in live(files, UI):
+        code = code_only(f.text)
+        for pattern in (_MODEL_DEFAULT, _MOCK_MODEL_IMPORT):
+            for m in pattern.finditer(f.text):
+                if code[m.start()].isspace():
+                    continue
+                ln = line_of(f.text, m.start())
+                end = line_of(f.text, m.end() - 1)
+                yield rule.finding(f, ln, f.lines[ln - 1], end_line=end)
+
+
+mock_model = custom_rule(
+    "mock-model-provider",
+    "mock_data",
+    "medium",
+    "check",
+    "This code can use a simulated AI model.",
+    "Check which model the app uses. Require the real provider outside demo and test runs.",
+    _mock_model,
+    UI,
+)
+
 RULES: list[Rule] = [
     mock_array,
     inline_records,
@@ -285,4 +369,6 @@ RULES: list[Rule] = [
     placeholder_identity,
     placeholder_media,
     sample_records,
+    bundled_records,
+    mock_model,
 ]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from pathlib import PurePosixPath
 
 from vibexray.model import CATEGORIES, Finding, Part
 from vibexray.walker import SourceFile
@@ -19,11 +20,12 @@ APP_SUFFIXES = (
     ".cjs",
     ".vue",
     ".svelte",
+    ".astro",
     ".py",
     ".sql",
     ".rules",
 )
-SKIP_PARTS = ("components/ui/", "test", "spec", ".config.", "vite-env.d.ts")
+TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "__specs__"}
 
 # Prompt, knowledge-base, and data files hold problems too: invented policies, sample records.
 CONTEXT_SUFFIXES = (".md", ".mdx", ".json", ".yaml", ".yml", ".html")
@@ -65,6 +67,22 @@ def context_files(files: list[SourceFile]) -> list[str]:
     return out[:MAX_CONTEXT]
 
 
+def _is_app_part(path: str) -> bool:
+    file = PurePosixPath(path.lower())
+    if file.suffix not in APP_SUFFIXES:
+        return False
+    dirs = file.parts[:-1]
+    if ("components", "ui") in zip(dirs, dirs[1:], strict=False) or TEST_DIRS.intersection(dirs):
+        return False
+    name = file.name
+    if name == "vite-env.d.ts" or any(token in name for token in (".test.", ".spec.", ".config.")):
+        return False
+    if file.stem in {"test", "spec"} or file.stem.endswith(("-test", "-spec")):
+        return False
+    python_test_name = file.stem.startswith("test_") or file.stem.endswith("_test")
+    return file.suffix != ".py" or not python_test_name
+
+
 def build_parts(files: list[SourceFile], findings: list[Finding]) -> list[Part]:
     by_file: dict[str, list[Finding]] = defaultdict(list)
     for f in findings:
@@ -72,7 +90,7 @@ def build_parts(files: list[SourceFile], findings: list[Finding]) -> list[Part]:
 
     parts: list[Part] = []
     for src in files:
-        if not src.path.endswith(APP_SUFFIXES) or any(s in src.path for s in SKIP_PARTS):
+        if not _is_app_part(src.path):
             continue
         hits = by_file.get(src.path, [])
         if not hits:

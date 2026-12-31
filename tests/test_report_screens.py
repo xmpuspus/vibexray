@@ -96,3 +96,16 @@ def test_file_paths_can_wrap_at_each_folder(tmp_path):
     write_reports(result, out)
     html = (out / "report.html").read_text()
     assert "src/<wbr>app/<wbr>api/<wbr>conversations/<wbr>[id]/<wbr>route.ts:6" in html
+
+
+def test_same_image_does_not_hide_distinct_observations(tmp_path):
+    out = tmp_path / "report"
+    out.mkdir()
+    shutil.copy(SCREEN, out / SCREEN.name)
+    result = _result_with_page(SCREEN.name)
+    page = result.app_run.pages[0]
+    result.app_run.pages.append(
+        Page(path="/admin", title=page.title, screenshot=page.screenshot, status=404)
+    )
+    html = write_reports(result, out)["html"].read_text()
+    assert "returned 200" in html and "returned 404" in html

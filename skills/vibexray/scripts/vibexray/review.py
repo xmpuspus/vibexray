@@ -30,7 +30,8 @@ from vibexray.parts import build_parts
 from vibexray.questions import build_questions
 from vibexray.report import write_reports
 from vibexray.rules.base import hide, hide_env_line, is_env_file, redact
-from vibexray.walker import collect_files, split_lines
+from vibexray.snapshot import source_digest
+from vibexray.walker import SourceFile, collect_files
 
 RESULT_NAME = "review-result.json"
 
@@ -45,6 +46,11 @@ class Drop:
     file: str
     line: object
     reason: str
+
+    def __post_init__(self) -> None:
+        self.file = hide(self.file)
+        self.reason = hide(self.reason)
+        self.line = _whole(self.line)
 
 
 @dataclass
@@ -82,6 +88,10 @@ def load_result(data: dict) -> ScanResult:
         app_name=data["app_name"],
         generated_at=data["generated_at"],
         files_scanned=data["files_scanned"],
+        source_digest=data.get("source_digest", ""),
+        skipped=data.get("skipped", {}),
+        inventory=data.get("inventory", []),
+        review_summary=data.get("review_summary"),
         stack=data.get("stack") or [],
         findings=[Finding(**f) for f in data.get("findings") or []],
         parts=[Part(**p) for p in data.get("parts") or []],
@@ -114,31 +124,27 @@ def _whole(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def _read(root: Path, rel: object) -> tuple[str, list[str] | None, str]:
+def _read(sources: dict[str, SourceFile], rel: object) -> tuple[str, list[str] | None, str]:
     """Return the file's path relative to root, its lines, and a reason when it fails."""
     if not isinstance(rel, str) or not rel.strip():
         return "", None, "no file named"
-    path = (root / rel.strip()).resolve()
-    if not path.is_relative_to(root):
+    path = Path(rel.strip())
+    if path.anchor or ".." in path.parts:
         return rel, None, f"file {rel} is outside the scanned folder"
-    if not path.is_file():
-        return rel, None, f"file {rel} not found in the scanned folder"
-    clean = path.relative_to(root).as_posix()
-    try:
-        # split_lines() numbers lines the same way the rules do.
-        return clean, split_lines(path.read_text(encoding="utf-8")), ""
-    except (OSError, UnicodeDecodeError):
-        return clean, None, f"file {clean} is not readable text"
+    clean = path.as_posix()
+    if clean not in sources:
+        return rel, None, f"file {rel} not found in the scanned source snapshot"
+    return clean, sources[clean].lines, ""
 
 
-def check_entry(entry: object, root: Path) -> tuple[Finding | None, str]:
+def check_entry(entry: object, sources: dict[str, SourceFile]) -> tuple[Finding | None, str]:
     """Return a verified finding, or None and the plain reason for the drop."""
     if not isinstance(entry, dict):
         return None, "entry is not an object"
     category = entry.get("category")
-    if category not in CATEGORIES:
+    if not isinstance(category, str) or category not in CATEGORIES:
         return None, f"category {category!r} is not a vibexray category"
-    rel, lines, why = _read(root, entry.get("file"))
+    rel, lines, why = _read(sources, entry.get("file"))
     if lines is None:
         return None, why
 
@@ -152,7 +158,7 @@ def check_entry(entry: object, root: Path) -> tuple[Finding | None, str]:
             return None, "end_line is not a whole number"
     if not 1 <= line <= len(lines):
         return None, f"line {line} is outside {rel}, which has {len(lines)} lines"
-    last = end_line or line
+    last = line if end_line is None else end_line
     if not line <= last <= len(lines):
         return None, f"end_line {last} is outside lines {line} to {len(lines)} of {rel}"
 
@@ -187,7 +193,7 @@ def check_entry(entry: object, root: Path) -> tuple[Finding | None, str]:
     related_file = related_line = related_snippet = None
     rel_line = _whole(entry.get("related_line"))
     if entry.get("related_file") and rel_line:
-        other, other_lines, _ = _read(root, entry["related_file"])
+        other, other_lines, _ = _read(sources, entry["related_file"])
         if other_lines is not None and 1 <= rel_line <= len(other_lines):
             related_file, related_line = other, rel_line
             text = other_lines[rel_line - 1]
@@ -259,12 +265,20 @@ def apply_review(report_dir: Path, review_path: Path) -> ReviewResult:
         raise ReviewError(f"{json_path} not found. Run vibexray scan first.")
     try:
         result = load_result(json.loads(json_path.read_text(encoding="utf-8")))
-    except (ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise ReviewError(f"{json_path} is not a vibexray scan: {exc}") from exc
     root = Path(result.target).resolve()
     if not root.is_dir():
         raise ReviewError(f"the scanned folder {root} no longer exists")
+    files = collect_files(root, exclude=report_dir.resolve())
+    if not result.source_digest:
+        raise ReviewError("This scan predates source tracking. Run vibexray scan again.")
+    if result.source_digest != source_digest(files):
+        raise ReviewError(
+            "The source changed after the scan. Run vibexray scan again and update the review."
+        )
     entries = _load_entries(review_path)
+    sources = {src.path: src for src in files}
 
     # review.json is the whole review, so a second run replaces the first one. Rule
     # findings that an earlier review rejected come back until this review rejects them.
@@ -287,7 +301,7 @@ def apply_review(report_dir: Path, review_path: Path) -> ReviewResult:
     for index, entry in enumerate(entries, start=1):
         if isinstance(entry, dict) and entry.get("reject"):
             continue
-        finding, why = check_entry(entry, root)
+        finding, why = check_entry(entry, sources)
         if finding is None:
             file = entry.get("file") if isinstance(entry, dict) else None
             line = entry.get("line") if isinstance(entry, dict) else None
@@ -302,7 +316,14 @@ def apply_review(report_dir: Path, review_path: Path) -> ReviewResult:
 
     result.findings = rule_findings + out.kept
     result.rejected = rejections
-    result.parts = build_parts(collect_files(root), result.findings)
+    result.review_summary = {
+        "total": out.total,
+        "kept": len(out.kept),
+        "dropped": len(out.dropped),
+        "duplicates": len(out.duplicates),
+        "rejected": len(out.rejected),
+    }
+    result.parts = build_parts(files, result.findings)
     result.questions = build_questions(result.findings, result.history)
     write_reports(result, report_dir)
     (report_dir / RESULT_NAME).write_text(

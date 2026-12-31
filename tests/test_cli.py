@@ -21,6 +21,52 @@ def test_scan_missing_folder_fails_with_plain_message(cli, tmp_path):
     assert "not a folder" in result.stderr.lower()
 
 
+def test_defaults_and_in_tree_rescan_are_stable(cli, tmp_path):
+    import json
+    import shutil
+
+    app = tmp_path / "app"
+    shutil.copytree(FIXTURE.parent / "review" / "Snodrod__ai-support-agent", app)
+    out = app / "inspection"
+    args = ("scan", str(app), "--out", str(out), "--json")
+    first = cli(*args)
+    assert first.returncode == 0, first.stderr
+    data = json.loads(first.stdout)
+    assert data["app_run"]["state"] == "not_attempted"
+    assert "--run" in data["app_run"]["reason"]
+    assert data["history"]["prompts"] == []
+    assert "--history" in data["history"]["note"]
+    assert data["review_summary"] is None
+    assert data["inventory"][0]["file"] == "package.json"
+    assert "Express" in data["stack"]
+    assert "Rules only" in (out / "report.html").read_text()
+    again = json.loads(cli(*args).stdout)
+    assert data["source_digest"] == again["source_digest"]
+    assert data["files_scanned"] == again["files_scanned"]
+    assert data["findings"] == again["findings"]
+    assert again["skipped"]["excluded_directories"] >= 1
+    later = app / "after"
+    second = json.loads(cli("scan", str(app), "--out", str(later), "--json").stdout)
+    assert second["source_digest"] == data["source_digest"]
+    diff = cli("compare", str(out), str(later), "--json")
+    comparison = json.loads(diff.stdout)
+    assert comparison["counts"]["recurring"] == len(data["findings"])
+    assert comparison["warnings"] == []
+    review = FIXTURE.parent / "review" / "review.json"
+    assert cli("review", str(out), "--input", str(review)).returncode == 0
+    assert cli("scan", str(app), "--out", str(app)).returncode == 2
+    assert cli("scan", str(app), "--run", "--no-run").returncode == 2
+    assert cli("scan", str(app), "--history", "--no-history").returncode == 2
+
+
+def test_cli_reports_unwritable_destination_without_traceback(cli, tmp_path):
+    output = tmp_path / "file"
+    output.touch()
+    result = cli("scan", str(FIXTURE), "--out", str(output))
+    assert result.returncode == 2
+    assert "vibexray:" in result.stderr and "Traceback" not in result.stderr
+
+
 def test_scan_empty_folder_writes_all_three_outputs(cli, tmp_path):
     target = tmp_path / "empty-app"
     target.mkdir()

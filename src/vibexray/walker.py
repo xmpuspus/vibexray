@@ -138,6 +138,11 @@ def collect_files(
         return files
     for current, dirs, names in os.walk(root, onerror=walk_error, followlinks=False):
         parent = Path(current)
+        # A previous custom --out may live beside today's output.
+        if parent != root and {"vibexray.json", "report.html", "handoff.md"}.issubset(names):
+            dirs.clear()
+            count("excluded_directories")
+            continue
         descend = []
         for name in sorted(dirs):
             path = parent / name

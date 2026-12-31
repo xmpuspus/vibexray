@@ -158,7 +158,7 @@ def _human_review(f: Finding) -> Question:
     )
     return Question(
         text=text,
-        why="The AI does this on its own today. A person check costs time but stops a bad action.",
+        why="Decide who can approve this action and what happens if they decline.",
         source="finding",
         file=f.file,
         line=f.line,
@@ -189,6 +189,22 @@ def _conflict(f: Finding) -> Question | None:
 
 
 def _from_finding(f: Finding) -> Question | None:
+    if f.rule_id == "mock-model-provider":
+        return Question(
+            text="Which AI provider should this app use outside the demo?",
+            why="The code can select a simulated model. Confirm which environment needs real responses.",
+            source="finding",
+            file=f.file,
+            line=f.line,
+        )
+    if f.rule_id == "bundled-business-records":
+        return Question(
+            text=f"Should the app use records from {f.file} or another source?",
+            why="The file contains records. Confirm how the app should load and update them.",
+            source="finding",
+            file=f.file,
+            line=f.line,
+        )
     if f.category == "ai_prompt_only_rule":
         return _prompt_rule(f)
     if f.category == "mock_data":
@@ -237,10 +253,9 @@ def _chat_questions(findings: list[Finding], history: History) -> list[Question]
             quote = _short_quote(clause).strip(" '\"")
             out.append(
                 Question(
-                    text=f"In your build chat you asked: '{quote}'. "
-                    "vibexray found no code for it. Is it still in scope?",
+                    text=f"In your build chat you asked: '{quote}'. Is it still in scope?",
                     why=f"You wrote this rule on {prompt.when or 'an earlier day'}. "
-                    "The scan found no matching check in the code.",
+                    "No finding matched it. Ask the engineer where the app implements it.",
                     source="history",
                 )
             )
